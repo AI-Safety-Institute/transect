@@ -6,6 +6,7 @@ sub-agent span, or another model role's conversation span), and the
 span text helpers read what a sub-agent was asked and what it did.
 """
 
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any, Literal, TypeGuard
@@ -20,6 +21,11 @@ from transect.petri import is_petri
 _OPENCLAW_SPAWN_CONTEXT_PREFIX = "[subagent context]"
 _OPENCLAW_SPAWN_TASK_MARKER = "[subagent task]"
 _OPENCLAW_SPAWN_ROLE_PHRASE = "you are running as a subagent"
+# OpenClaw's envelope timestamp tag (e.g. "[Fri 2026-03-06 13:08 PST] "),
+# which can open a scaffold line ahead of the markers
+_OPENCLAW_TIMESTAMP_TAG = re.compile(
+    r"^\[(?:[a-z]{3} )?\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})?(?: [a-z0-9+:-]+)?\]\s*"
+)
 
 LaneKind = Literal["subagent", "role"]
 """What kind of lane a span is: a sub-agent span, or the conversation
@@ -467,11 +473,12 @@ def strip_subagent_scaffold(prompt: str) -> str:
     start = 0
     for i, line in enumerate(lines):
         stripped = line.strip().lower()
+        marker = _OPENCLAW_TIMESTAMP_TAG.sub("", stripped, count=1)
         if (
             not stripped
-            or stripped.startswith(_OPENCLAW_SPAWN_CONTEXT_PREFIX)
-            or stripped == _OPENCLAW_SPAWN_TASK_MARKER
-            or _OPENCLAW_SPAWN_ROLE_PHRASE in stripped
+            or marker.startswith(_OPENCLAW_SPAWN_CONTEXT_PREFIX)
+            or marker == _OPENCLAW_SPAWN_TASK_MARKER
+            or marker.startswith(_OPENCLAW_SPAWN_ROLE_PHRASE)
         ):
             start = i + 1
             continue

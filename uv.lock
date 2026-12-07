@@ -3421,7 +3421,7 @@ wheels = [
 
 [[package]]
 name = "transect"
-version = "0.7.6"
+version = "0.7.8"
 source = { editable = "." }
 dependencies = [
     { name = "inspect-ai" },
