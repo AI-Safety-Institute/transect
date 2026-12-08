@@ -3,6 +3,7 @@ activity digest, and the solo / k-roll / cohort / verifier regimes -
 all judges scripted, no API calls."""
 
 import asyncio
+from contextlib import nullcontext
 from typing import cast
 
 import pytest
@@ -238,6 +239,31 @@ def test_judges_can_answer_none_of_the_above():
     assert result.label == "none_of_the_above"
 
 
+@pytest.mark.parametrize(
+    ("stop_reason", "outcome"),
+    [
+        ("content_filter", pytest.raises(cohort_mod.RefusalError)),
+        ("stop", nullcontext()),
+    ],
+)
+def test_solo_attempt_controls_cap_the_judge_at_one_request(stop_reason, outcome):
+    """With one answer attempt and no refusal retries, a refused or
+    malformed answer costs a single uncached request."""
+    configs = []
+
+    def reply(input, tools, tool_choice, config):
+        configs.append(config)
+        return ModelOutput.from_content(MODEL, "no answer", stop_reason=stop_reason)
+
+    judge = get_model(MODEL, custom_outputs=reply, memoize=False)
+    scan = subagent_classification(
+        CLOSED, judge, verify=False, cache=False, answer_attempts=1, retry_refusals=0
+    )
+    with outcome:
+        assert run_item(scan, span_item()).label is None
+    assert [config.cache for config in configs] == [False]
+
+
 def test_cohort_majority_vote_decides_the_label():
     """Three models vote; the majority label wins and the decision is
     stamped majority_vote with each member's ballot kept."""
@@ -327,6 +353,25 @@ def test_low_confidence_triggers_the_verifier_and_the_gate_holds():
     assert result.value["label_source"] == "verifier"
 
 
+@pytest.mark.parametrize(
+    ("confidence", "agreement", "trigger"),
+    [
+        (0.30, None, "low_confidence"),
+        (0.59, None, "low_confidence"),
+        (0.60, None, None),
+        (None, None, "low_confidence"),
+        (0.90, 0.50, "low_agreement"),
+        (0.90, None, None),
+    ],
+)
+def test_verify_trigger_fails_closed_on_missing_confidence(
+    confidence, agreement, trigger
+):
+    """A judgement with no stated confidence is reviewed, not waved
+    through; a missing agreement (a single voter) is not a trigger."""
+    assert cohort_mod._verify_trigger(confidence, agreement) == trigger
+
+
 def test_a_weak_verifier_verdict_never_overturns():
     """Below the confidence gate the verifier's differing label is
     recorded but the original stands."""
@@ -397,18 +442,34 @@ def test_verify_with_a_cohort_is_rejected():
 
 
 @pytest.mark.parametrize(
-    "kwargs",
+    ("kwargs", "match"),
     [
-        {"answer": ["Research", "none_of_the_above"]},
-        {"answer": ["research"], "vocabulary": {"Research": "Investigate"}},
+        ({"answer": ["Research", "none_of_the_above"]}, "must be their own keys"),
+        (
+            {"answer": ["research"], "vocabulary": {"Research": "Investigate"}},
+            "must be their own keys",
+        ),
+        ({"answer": ["a"], "answer_attempts": 0, "verify": False}, "at least 1"),
+        ({"answer": ["a"], "answer_attempts": 1}, "need a solo judge"),
+        (
+            {"answer": ["a"], "retry_refusals": 0, "verify": False, "batch": True},
+            "need a solo judge",
+        ),
+        (
+            {"answer": ["a"], "retry_refusals": 0, "models": [MODEL, "mockllm/model2"]},
+            "need a solo judge",
+        ),
     ],
 )
-def test_cohort_scanner_refuses_labels_that_are_not_keys(kwargs, monkeypatch):
-    """A custom layer's closed labels are checked before a judge exists."""
+def test_cohort_scanner_refuses_bad_arguments_before_a_judge_exists(
+    kwargs, match, monkeypatch
+):
+    """A custom layer's closed labels, a zero answer_attempts, and attempt
+    controls with the verifier, batching or voting are refused at build time."""
     monkeypatch.setattr(
         cohort_mod,
         "llm_scanner",
-        lambda **_: pytest.fail("labels must be checked before building a judge"),
+        lambda **_: pytest.fail("arguments must be checked before building a judge"),
     )
-    with pytest.raises(ValueError, match="must be their own keys"):
+    with pytest.raises(ValueError, match=match):
         cohort_mod.cohort_llm_scanner("Classify the work", **kwargs)

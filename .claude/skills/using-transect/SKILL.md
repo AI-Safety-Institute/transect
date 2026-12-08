@@ -156,7 +156,7 @@ Key arguments and what they mean:
 | one model | solo judge; cheapest judged run |
 | one model + `k_rolls=3` | the same judge repeated k times, majority vote per turn - a self-consistency reading. Each roll has separately scoped requests and cache keys; account for fresh requests in each roll |
 | a list of models | multi-model cohort, majority vote; inspect member coverage and agreement without assuming model errors are independent |
-| `verify` | second-round verifier re-reviews doubtful labels - confidence < 0.6, k-roll agreement < 0.6, or a wedge (a <= 2-turn phase between same-label neighbours) - plus a deterministic random spot-check of max(5%, 3) phases; `None` = auto: on for solo/k-roll, off for cohort (the vote is the correction mechanism; forcing it on with a cohort raises) |
+| `verify` | second-round verifier re-reviews doubtful labels - confidence < 0.6 or missing, k-roll agreement < 0.6, or a wedge (a <= 2-turn phase between same-label neighbours) - plus a deterministic random spot-check of max(5%, 3) phases; `None` = auto: on for solo/k-roll, off for cohort (the vote is the correction mechanism; forcing it on with a cohort raises) |
 | `verify_sample` | the share of judged units (phases and sub-agent spans) the verifier additionally spot-checks at random - `None` = the default 5% (phases floored at 3), `0.0` disables, `1.0` reviews everything |
 | `verifier_model` | defaults to the judge model: self-revision under a different review prompt. A different model changes the reviewer; it does not guarantee independent errors or greater correctness |
 | `scans_dir` | parent for new scan stores and retained OpenClaw snapshots; `load()` reads a saved scan |
@@ -273,6 +273,9 @@ can change span/sample identities and the span count for the same source.
 Check versions, schemas and unit alignment before attributing differences to
 agent behaviour. If the comparison requires new scans under one version,
 retain the earlier stores and size any fresh judge calls first.
+
+After moving the source, pass `transcripts_location=` to `load()`; see the
+docstring with `help(transect.load)` for the contract.
 
 ## 4. Reading the report
 
