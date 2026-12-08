@@ -330,6 +330,25 @@ def test_low_confidence_triggers_the_verifier_and_the_gate_holds():
     assert result.value["label_source"] == "verifier"
 
 
+@pytest.mark.parametrize(
+    ("confidence", "agreement", "trigger"),
+    [
+        (0.30, None, "low_confidence"),
+        (0.59, None, "low_confidence"),
+        (0.60, None, None),
+        (None, None, "low_confidence"),
+        (0.90, 0.50, "low_agreement"),
+        (0.90, None, None),
+    ],
+)
+def test_verify_trigger_fails_closed_on_missing_confidence(
+    confidence, agreement, trigger
+):
+    """A judgement with no stated confidence is reviewed, not waved
+    through; a missing agreement (a single voter) is not a trigger."""
+    assert cohort_mod._verify_trigger(confidence, agreement) == trigger
+
+
 def test_a_weak_verifier_verdict_never_overturns():
     """Below the confidence gate the verifier's differing label is
     recorded but the original stands."""

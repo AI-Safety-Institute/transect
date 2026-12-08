@@ -265,7 +265,7 @@ def cohort_llm_scanner(
 
     Verifier: with ``verify`` on, a doubtful unit gets a second-round
     review by ``verifier_model``. Triggers: a final confidence below
-    0.6 (``low_confidence`` - the judges' own doubt), or a k-roll
+    0.6 or missing (``low_confidence`` - the judges' own doubt), or a k-roll
     vote agreement below 0.6 (``low_agreement`` - instability across
     rolls). An overturn is applied only at verifier confidence >= 0.6.
 
@@ -973,8 +973,10 @@ def _model_name(model: str | Model | None) -> str | None:
 def _verify_trigger(
     confidence: float | None, agreement: float | None
 ) -> Literal["low_confidence", "low_agreement"] | None:
-    """The verifier's selection rule."""
-    if confidence is not None and confidence < LOWCONF:
+    """The verifier's selection rule. A missing confidence selects the
+    unit (fail closed); a missing agreement does not, since a single
+    voter has none."""
+    if confidence is None or confidence < LOWCONF:
         return "low_confidence"
     if agreement is not None and agreement < LOWCONF:
         return "low_agreement"
