@@ -246,6 +246,9 @@ def cohort_llm_scanner(
     cache: bool | CachePolicy = True,
     vocabulary: Mapping[str, str] | Sequence[dict | str] | None = None,
     batch: bool = False,
+    *,
+    answer_attempts: int | None = None,
+    retry_refusals: int | None = None,
 ) -> Scanner[Transcript]:
     """``llm_scanner`` with cohort / k-roll voting and a second-round
     verifier for closed-vocab classification scanners.
@@ -339,6 +342,13 @@ def cohort_llm_scanner(
             ``{"turn": 4}``) merge into that unit's result entry.
             `transect.digest_turns` with ``batch=N`` yields this shape
             for digest turns, with ids matching its unbatched items.
+        answer_attempts: Structured-answer attempts per judge call
+            (Scout's ``AnswerStructured.max_attempts``); ``None`` keeps
+            Scout's default.
+        retry_refusals: Refusal retries per judge call (Scout's
+            ``llm_scanner(retry_refusals=)``); ``None`` keeps Scout's
+            default. Both need a solo judge with ``verify=False`` and
+            ``batch=False``.
 
     Raises:
         TypeError: On a free-string (non-list) answer spec.
@@ -346,7 +356,9 @@ def cohort_llm_scanner(
             ``cohort_members``), incl. ``k_rolls != 1`` with
             ``models=None``; on ``verify=True`` with a multi-model
             cohort (verifier XOR cohort); on an answer or vocabulary
-            label that is not its own key.
+            label that is not its own key; on ``answer_attempts``
+            below 1, or either attempt control set with batching,
+            voting or the verifier.
     """
     if isinstance(answer, str):
         raise TypeError(
@@ -367,6 +379,16 @@ def cohort_llm_scanner(
         )
     members = cohort_members(models, k_rolls) if models is not None else []
     verify_on = resolve_verify(len({m.name for m in members}), verify, verify_sample)
+    if answer_attempts is not None and answer_attempts < 1:
+        raise ValueError("answer_attempts must be at least 1")
+    if (answer_attempts is not None or retry_refusals is not None) and (
+        batch or len(members) > 1 or verify_on
+    ):
+        raise ValueError(
+            "answer_attempts and retry_refusals need a solo judge (one model, "
+            "k_rolls=1) with verify=False and batch=False; the verifier "
+            "defaults on for one model"
+        )
     spot_p = _SPOT_DEFAULT if verify_sample is None else verify_sample
     if members and verifier_model is None:
         verifier_model = members[0].model
@@ -399,6 +421,8 @@ def cohort_llm_scanner(
             vocabulary=vocabulary,
             cache=cache,
             judge_identity=judge_identity,
+            answer_attempts=answer_attempts,
+            retry_refusals=retry_refusals,
         )
     spec = _structured_answer(labels)
     inner = [
@@ -845,15 +869,18 @@ def _verified_llm_scanner(
     vocabulary: Sequence[dict] | None,
     cache: bool | CachePolicy,
     judge_identity: dict,
+    answer_attempts: int | None,
+    retry_refusals: int | None,
 ) -> Scanner[Transcript]:
     """The solo execution path: one llm_scanner call per item with an
     optional second-round verifier; ``judge_identity`` is the
     factory's `judge_setup` block, stamped verbatim."""
     inner = llm_scanner(
         question=question,
-        answer=_structured_answer(labels),
+        answer=_structured_answer(labels, max_attempts=answer_attempts),
         model=judge_model(model),
         cache=cache,
+        **_given(retry_refusals=retry_refusals),
     )
 
     async def execute(item: Transcript) -> Result:
@@ -1122,7 +1149,9 @@ def _judge_scanner(
     )
 
 
-def _structured_answer(labels: list[str]) -> AnswerStructured:
+def _structured_answer(
+    labels: list[str], max_attempts: int | None = None
+) -> AnswerStructured:
     """The answer spec: label + confidence."""
     answer_model = create_model(
         "_CohortAnswer",
@@ -1139,7 +1168,12 @@ def _structured_answer(labels: list[str]) -> AnswerStructured:
             Field(description="Why this label (<=14 words)."),
         ),
     )
-    return AnswerStructured(type=answer_model)
+    return AnswerStructured(type=answer_model, **_given(max_attempts=max_attempts))
+
+
+def _given(**options: Any) -> dict[str, Any]:
+    """The options a caller set; an unset one keeps Scout's default."""
+    return {name: value for name, value in options.items() if value is not None}
 
 
 def _normalize_label(raw: object) -> str | None:
