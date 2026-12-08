@@ -35,6 +35,7 @@ from transect.report.colors import (
 )
 from transect.report.display import (
     CONFIDENCE_QUALIFIER,
+    has_value,
     judge_label,
     member_display,
     multi_roll_models,
@@ -550,7 +551,7 @@ def layer_definitions(
     entries = [
         {"label": row.label, "description": row.description}
         for row in rows.itertuples()
-        if pd.notna(row.description)
+        if has_value(row.description)
     ]
     return _notes.label_definitions("Label definitions", entries)
 
@@ -856,7 +857,7 @@ def span_titles(
             "confidence": _span_confidence(row),
             "agreement": _span_agreement(row),
             "label source": (
-                str(row.label_source) if pd.notna(row.label_source) else None
+                str(row.label_source) if has_value(row.label_source) else None
             ),
             "verifier": _span_verifier_cell(row),
             "tool calls": fmt(row.tool_calls),
@@ -1651,7 +1652,7 @@ def _definitions_expandable(
     entries = [
         {"label": row.label, "description": row.description}
         for row in rows.itertuples()
-        if pd.notna(row.description)
+        if has_value(row.description)
     ]
     return _notes.label_definitions(title, entries)
 

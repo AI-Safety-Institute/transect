@@ -27,7 +27,12 @@ from transect.report.colors import (
     _phase_colors,
     ramp_anchors,
 )
-from transect.report.display import MEMBER_NO_VOTE, member_display, multi_roll_models
+from transect.report.display import (
+    MEMBER_NO_VOTE,
+    has_value,
+    member_display,
+    multi_roll_models,
+)
 from transect.report.embed import embed_section
 from transect.report.excerpts import (
     SpawnPrompt,
@@ -557,7 +562,7 @@ def _subagent_section(
     label_of = {
         row.agent_span_id: str(row.label)
         for row in subagents.itertuples()
-        if pd.notna(row.label)
+        if has_value(row.label)
     }
 
     role_of = sections.role_lanes(subagents, one)
@@ -620,10 +625,10 @@ def _subagent_section(
             for row in sub.itertuples():
                 if row.agent_span_id not in span_title_of:
                     continue
-                voted = str(row.status) == "ok" and pd.notna(row.label)
+                voted = str(row.status) == "ok" and has_value(row.label)
                 if voted:
                     vote = str(row.label)
-                    if pd.notna(row.confidence):
+                    if has_value(row.confidence):
                         vote += f" ({float(str(row.confidence)):.2f})"
                 else:
                     vote = MEMBER_NO_VOTE.get(str(row.status), str(row.status))
@@ -672,7 +677,7 @@ def _subagent_section(
             truncated=bool(row.span_task_truncated),
         )
         for row in subagents.itertuples()
-        if pd.notna(row.span_task)
+        if has_value(row.span_task)
     }
     spawn_prompts = {**stored, **spawn_prompts}
     spawn_rows = sorted(

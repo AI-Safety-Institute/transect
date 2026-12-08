@@ -88,6 +88,7 @@ from transect.report.colors import _AGREEMENT_TEAL, _GREYED_BASES, _UNJUDGED_GRE
 from transect.report.display import (
     CONFIDENCE_QUALIFIER,
     MEMBER_NO_VOTE,
+    has_value,
     member_display,
     multi_roll_models,
 )
@@ -735,7 +736,7 @@ def phase_runs(
     for row in per_turn.itertuples():
         turn = int(str(row.turn))
         basis = str(row.basis)
-        index = None if pd.isna(row.phase_index) else int(str(row.phase_index))
+        index = int(str(row.phase_index)) if has_value(row.phase_index) else None
         # "unjudged" is the union of two facts, both of which forbid
         # painting the turn a phase's colour: the judgement was
         # refused/absent (or there was none to inherit), or there is no
