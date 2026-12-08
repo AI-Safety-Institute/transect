@@ -64,8 +64,10 @@ def agent_spans() -> Loader[Transcript]:
             task = task[:_PROMPT_CHARS]
             if not task:
                 continue  # no classifier input -> no judge call, no row
+            # the agent picks its span name; one line keeps the record's keys fixed
+            name = " ".join(span.name.split())
             messages: list[ChatMessage] = [
-                ChatMessageUser(content=f"name: {span.name}\ntask: {task}")
+                ChatMessageUser(content=f"name: {name}\ntask: {task}")
             ]
             digest = _activity_digest(span_activity(lanes, span.id))
             if digest:
