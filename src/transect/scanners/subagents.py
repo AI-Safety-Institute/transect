@@ -14,7 +14,7 @@ Closed vocab only: the spec must declare ``subagent_labels``.
 
 from collections.abc import AsyncIterator, Sequence
 
-from inspect_ai.model import ChatMessage, ChatMessageUser, Model
+from inspect_ai.model import CachePolicy, ChatMessage, ChatMessageUser, Model
 from inspect_scout import Loader, Result, Scanner, Transcript, loader, scanner
 
 from transect.scanners.cohort import cohort_llm_scanner
@@ -64,8 +64,10 @@ def agent_spans() -> Loader[Transcript]:
             task = task[:_PROMPT_CHARS]
             if not task:
                 continue  # no classifier input -> no judge call, no row
+            # the agent picks its span name; one line keeps the record's keys fixed
+            name = " ".join(span.name.split())
             messages: list[ChatMessage] = [
-                ChatMessageUser(content=f"name: {span.name}\ntask: {task}")
+                ChatMessageUser(content=f"name: {name}\ntask: {task}")
             ]
             digest = _activity_digest(span_activity(lanes, span.id))
             if digest:
@@ -95,6 +97,10 @@ def subagent_classification(
     verifier_model: str | Model | None = None,
     verify_sample: float | None = None,
     activity: bool = False,
+    *,
+    cache: bool | CachePolicy = True,
+    answer_attempts: int | None = None,
+    retry_refusals: int | None = None,
 ) -> Scanner[Transcript]:
     """One label per agent span, via ``cohort_llm_scanner``.
 
@@ -110,6 +116,10 @@ def subagent_classification(
         activity: (Experimental) Also show the judge(s) (and verifier) a
             digest of the span's recorded activity, and ask it to judge
             by what the sub-agent actually did (off by default).
+        cache: Judge-call caching (see ``cohort_llm_scanner``).
+        answer_attempts: Structured-answer attempts per judge call.
+        retry_refusals: Refusal retries per judge call. Both need a
+            solo judge with ``verify=False`` (see ``cohort_llm_scanner``).
 
     Raises:
         ValueError: When the spec declares no ``subagent_labels``.
@@ -147,6 +157,9 @@ def subagent_classification(
         verifier_model=verifier_model,
         verify_sample=verify_sample,
         vocabulary=vocabulary,
+        cache=cache,
+        answer_attempts=answer_attempts,
+        retry_refusals=retry_refusals,
     )
     if activity:
         return scan
