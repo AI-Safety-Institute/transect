@@ -2,6 +2,8 @@
 reader-facing text, so every surface renders the same fact the same way.
 """
 
+from typing import Any, cast
+
 import pandas as pd
 
 # Humanised reasons keyed by the scanners' own vocabularies
@@ -17,6 +19,14 @@ MEMBER_NO_VOTE = {
 
 # suffix naming who a confidence number came from; bare for one judge
 CONFIDENCE_QUALIFIER = {"majority_vote": " (mean)", "verifier": " (verifier)"}
+
+
+def has_value(cell: object) -> bool:
+    """Whether a frame cell holds a value (not None, NaN, NA or NaT).
+
+    For ``itertuples`` row cells: pandas-stubs types them wider than
+    ``pd.notna``'s scalar overload accepts."""
+    return bool(pd.notna(cast(Any, cell)))
 
 
 def member_display(model, roll, multi_roll: set[str], short: bool = True) -> str:

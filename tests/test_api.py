@@ -227,7 +227,7 @@ def test_fail_on_error_before_the_structural_scan_leaves_a_store_load_refuses(
         raise RuntimeError("recorded setup failure")
 
     monkeypatch.setattr(base, "_eval_header", fail)
-    with pytest.raises(ValueError, match=r"no results for eval_setup.*rerun"):
+    with pytest.raises(ValueError, match=r"no results for .*eval_setup.*rerun"):
         transect(
             logs=str(demo_log),
             spec=Spec(),
