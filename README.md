@@ -513,6 +513,16 @@ reliability.label_stats(
 Custom scanners built on `transect.cohort_llm_scanner` can use
 these reliability functions out of the box.
 
+For solo, unbatched execution with `verify=False`, keyword-only
+`answer_attempts` and `retry_refusals` control structured-answer attempts and
+Scout refusal retries. They default to 3 and 3, preserving existing behavior.
+Use `answer_attempts=1, retry_refusals=0` when one answer attempt is required.
+The same controls are available on `subagent_classification`, which also
+accepts `cache=False` to bypass the response cache.
+Nondefault attempt values are rejected for batching, k-roll/cohort voting or verification.
+Provider transport retries remain configured separately on the model; these
+controls alone are not a total request or spending cap.
+
 ## Custom layers
 
 `extra_layers` injects your own additions into a run. The runnable

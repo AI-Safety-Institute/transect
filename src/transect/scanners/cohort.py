@@ -246,6 +246,9 @@ def cohort_llm_scanner(
     cache: bool | CachePolicy = True,
     vocabulary: Mapping[str, str] | Sequence[dict | str] | None = None,
     batch: bool = False,
+    *,
+    answer_attempts: int = 3,
+    retry_refusals: int = 3,
 ) -> Scanner[Transcript]:
     """``llm_scanner`` with cohort / k-roll voting and a second-round
     verifier for closed-vocab classification scanners.
@@ -340,6 +343,13 @@ def cohort_llm_scanner(
             `transect.digest_turns` with ``batch=N`` yields this shape
             for digest turns, with ids matching its unbatched items.
 
+        answer_attempts: Positive integer limiting structured-answer attempts.
+            Defaults to 3. Nondefault attempt controls require solo execution
+            without batching or verification.
+        retry_refusals: Nonnegative integer limiting Scout refusal retries.
+            Defaults to 3; use 0 to disable refusal retries. These controls do
+            not limit provider transport retries configured on the model.
+
     Raises:
         TypeError: On a free-string (non-list) answer spec.
         ValueError: On invalid models/k_rolls (see
@@ -355,6 +365,10 @@ def cohort_llm_scanner(
             "defined"
         )
     labels = list(answer)
+    if type(answer_attempts) is not int or answer_attempts < 1:
+        raise ValueError("answer_attempts must be a positive integer")
+    if type(retry_refusals) is not int or retry_refusals < 0:
+        raise ValueError("retry_refusals must be a nonnegative integer")
     vocabulary = _vocabulary_entries(vocabulary)
     _require_label_keys(labels, "answer")
     _require_label_keys(
@@ -367,6 +381,10 @@ def cohort_llm_scanner(
         )
     members = cohort_members(models, k_rolls) if models is not None else []
     verify_on = resolve_verify(len({m.name for m in members}), verify, verify_sample)
+    if (answer_attempts, retry_refusals) != (3, 3) and (
+        batch or len(members) > 1 or verify_on
+    ):
+        raise ValueError("attempt controls require solo execution without verification")
     spot_p = _SPOT_DEFAULT if verify_sample is None else verify_sample
     if members and verifier_model is None:
         verifier_model = members[0].model
@@ -399,6 +417,8 @@ def cohort_llm_scanner(
             vocabulary=vocabulary,
             cache=cache,
             judge_identity=judge_identity,
+            answer_attempts=answer_attempts,
+            retry_refusals=retry_refusals,
         )
     spec = _structured_answer(labels)
     inner = [
@@ -845,15 +865,18 @@ def _verified_llm_scanner(
     vocabulary: Sequence[dict] | None,
     cache: bool | CachePolicy,
     judge_identity: dict,
+    answer_attempts: int = 3,
+    retry_refusals: int = 3,
 ) -> Scanner[Transcript]:
     """The solo execution path: one llm_scanner call per item with an
     optional second-round verifier; ``judge_identity`` is the
     factory's `judge_setup` block, stamped verbatim."""
     inner = llm_scanner(
         question=question,
-        answer=_structured_answer(labels),
+        answer=_structured_answer(labels, max_attempts=answer_attempts),
         model=judge_model(model),
         cache=cache,
+        retry_refusals=retry_refusals,
     )
 
     async def execute(item: Transcript) -> Result:
@@ -1122,7 +1145,7 @@ def _judge_scanner(
     )
 
 
-def _structured_answer(labels: list[str]) -> AnswerStructured:
+def _structured_answer(labels: list[str], *, max_attempts: int = 3) -> AnswerStructured:
     """The answer spec: label + confidence."""
     answer_model = create_model(
         "_CohortAnswer",
@@ -1139,7 +1162,7 @@ def _structured_answer(labels: list[str]) -> AnswerStructured:
             Field(description="Why this label (<=14 words)."),
         ),
     )
-    return AnswerStructured(type=answer_model)
+    return AnswerStructured(type=answer_model, max_attempts=max_attempts)
 
 
 def _normalize_label(raw: object) -> str | None:

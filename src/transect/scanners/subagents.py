@@ -14,7 +14,7 @@ Closed vocab only: the spec must declare ``subagent_labels``.
 
 from collections.abc import AsyncIterator, Sequence
 
-from inspect_ai.model import ChatMessage, ChatMessageUser, Model
+from inspect_ai.model import CachePolicy, ChatMessage, ChatMessageUser, Model
 from inspect_scout import Loader, Result, Scanner, Transcript, loader, scanner
 
 from transect.scanners.cohort import cohort_llm_scanner
@@ -95,6 +95,10 @@ def subagent_classification(
     verifier_model: str | Model | None = None,
     verify_sample: float | None = None,
     activity: bool = False,
+    *,
+    cache: bool | CachePolicy = True,
+    answer_attempts: int = 3,
+    retry_refusals: int = 3,
 ) -> Scanner[Transcript]:
     """One label per agent span, via ``cohort_llm_scanner``.
 
@@ -110,6 +114,10 @@ def subagent_classification(
         activity: (Experimental) Also show the judge(s) (and verifier) a
             digest of the span's recorded activity, and ask it to judge
             by what the sub-agent actually did (off by default).
+        cache: Response-cache policy passed to the underlying scanner.
+        answer_attempts: Maximum structured-answer attempts.
+        retry_refusals: Number of refusal retries. Nondefault attempt controls
+            require solo, unbatched execution with verification disabled.
 
     Raises:
         ValueError: When the spec declares no ``subagent_labels``.
@@ -147,6 +155,9 @@ def subagent_classification(
         verifier_model=verifier_model,
         verify_sample=verify_sample,
         vocabulary=vocabulary,
+        cache=cache,
+        answer_attempts=answer_attempts,
+        retry_refusals=retry_refusals,
     )
     if activity:
         return scan
