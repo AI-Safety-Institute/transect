@@ -97,8 +97,8 @@ def subagent_classification(
     activity: bool = False,
     *,
     cache: bool | CachePolicy = True,
-    answer_attempts: int = 3,
-    retry_refusals: int = 3,
+    answer_attempts: int | None = None,
+    retry_refusals: int | None = None,
 ) -> Scanner[Transcript]:
     """One label per agent span, via ``cohort_llm_scanner``.
 
@@ -114,10 +114,10 @@ def subagent_classification(
         activity: (Experimental) Also show the judge(s) (and verifier) a
             digest of the span's recorded activity, and ask it to judge
             by what the sub-agent actually did (off by default).
-        cache: Response-cache policy passed to the underlying scanner.
-        answer_attempts: Maximum structured-answer attempts.
-        retry_refusals: Number of refusal retries. Nondefault attempt controls
-            require solo, unbatched execution with verification disabled.
+        cache: Judge-call caching (see ``cohort_llm_scanner``).
+        answer_attempts: Structured-answer attempts per judge call.
+        retry_refusals: Refusal retries per judge call. Both need a
+            solo judge with ``verify=False`` (see ``cohort_llm_scanner``).
 
     Raises:
         ValueError: When the spec declares no ``subagent_labels``.
