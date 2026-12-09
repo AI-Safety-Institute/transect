@@ -237,11 +237,12 @@ source viewing; see the [`load()` docstring](src/transect/api.py).
 `results.provenance` combines Transect's added run identities with Scout's
 recorded header and per-scanner parameters (`provenance.scan`). Scout metadata
 stores the installed Transect version, canonical `spec_id`, Spec source path
-and bytes hash, `sample` / `epochs` arguments, eval-log file hashes and custom
-layer source identities. OpenClaw scans retain their snapshot directory in
-Scout's transcript location without hashing its database files. `load()` reads
-this view without source files or judge calls; scans without the added metadata
-return `provenance=None`.
+and bytes hash, `sample` / `epochs` arguments, eval-log source identities and
+local file hashes, and custom layer source identities. A non-local eval-log
+source keeps its URI with no hash. OpenClaw scans retain their snapshot
+directory in Scout's transcript location without hashing its database files.
+`load()` reads this view without source files or judge calls; scans without the
+added metadata return `provenance=None`.
 
 ## Reading the report
 

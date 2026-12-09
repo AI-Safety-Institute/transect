@@ -8,11 +8,11 @@ from pathlib import Path
 import pytest
 from conftest import turn_counter
 from helpers import demo_judge
-from inspect_scout import ScanSpec
+from inspect_scout import ScanSpec, TranscriptInfo
 
 import transect.provenance as provenance_module
 from transect import Layer, Spec, __version__, load, transect, turns_frame
-from transect.provenance import canonical_spec_json
+from transect.provenance import canonical_spec_json, input_hashes
 from transect.spec import load_spec
 
 
@@ -88,15 +88,18 @@ def test_scan_and_reload_provenance(
     }
     if source == "eval_log":
         allowed_hashes.add(log.resolve())
-        assert provenance.inputs == {
-            str(log.resolve()): sha256(log.read_bytes()).hexdigest()
-        }
+        assert provenance.inputs == [
+            {
+                "path": str(log.resolve()),
+                "sha256": sha256(log.read_bytes()).hexdigest(),
+            }
+        ]
         for key in ("decision_phases", "subagent_classification"):
             params = provenance.scan.scanners[key].params
             assert params == stored["scanners"][key]["params"]
             assert params["judge_models"]["model"] == "mockllm/model"
     else:
-        assert provenance.inputs == {}
+        assert provenance.inputs == []
         assert provenance.scan.transcripts is not None
         snapshot = Path(provenance.scan.transcripts.location)
         assert snapshot.is_dir()
@@ -111,9 +114,46 @@ def test_scan_and_reload_provenance(
     log.unlink()
     spec_path.unlink()
     assert load(results.scan_location, extra_layers=layers).provenance == provenance
-    assert (
-        load(str(Path(__file__).parent / "fixtures" / "demo_scan")).provenance is None
+    no_metadata = tmp_path / "no_metadata"
+    shutil.copytree(results.scan_location, no_metadata)
+    scan_path = no_metadata / "_scan.json"
+    scan = json.loads(scan_path.read_text())
+    scan["metadata"].pop("transect")
+    scan_path.write_text(json.dumps(scan))
+    assert load(str(no_metadata), extra_layers=layers).provenance is None
+
+
+def test_remote_eval_input_is_recorded_without_hashing(monkeypatch):
+    """A non-local source keeps its URI and makes the missing hash explicit."""
+
+    def no_hash(path):
+        pytest.fail(f"tried to hash remote source {path}")
+
+    monkeypatch.setattr(provenance_module, "file_sha256", no_hash)
+    transcripts = [
+        TranscriptInfo(
+            transcript_id="remote",
+            source_type="eval_log",
+            source_uri="s3://bucket/run/remote.eval",
+        )
+    ]
+    assert input_hashes(transcripts) == [
+        {"path": "s3://bucket/run/remote.eval", "sha256": None}
+    ]
+
+
+def test_callable_without_a_source_file_has_no_source_identity(monkeypatch):
+    """Notebook and exec'd callables do not fail provenance construction."""
+
+    def custom_scanner():
+        pass
+
+    monkeypatch.setattr(
+        provenance_module.inspect,
+        "getsourcefile",
+        lambda value: "/no/such/ipykernel_123.py",
     )
+    assert provenance_module._callable_source(custom_scanner) is None
 
 
 def test_spec_identity_tracks_content_not_mapping_order():

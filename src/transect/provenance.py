@@ -8,6 +8,8 @@ import json
 from importlib.metadata import version as package_version
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 from inspect_ai._util.registry import registry_info
 from inspect_scout import ScanSpec, TranscriptInfo
@@ -40,8 +42,8 @@ class RunMetadata(BaseModel):
     epochs: int | list[int] | Literal["all"] | None
     """Epoch selection argument, before automatic selection."""
 
-    inputs: dict[str, str]
-    """Resolved eval-log source paths and file hashes; databases are not hashed."""
+    inputs: list[dict[str, str | None]]
+    """Eval-log source identities and local-file hashes; databases are not hashed."""
 
     custom_layers: list[dict[str, Any]]
     """Custom layer scanner and frame source identities."""
@@ -66,7 +68,7 @@ def build_run_metadata(
     spec_bytes: bytes | None,
     sample: str | None,
     epochs: int | list[int] | Literal["all"] | None,
-    inputs: dict[str, str],
+    inputs: list[dict[str, str | None]],
     custom_layers: list[dict[str, Any]],
 ) -> RunMetadata:
     """Build only Transect's additions to Scout's run-level metadata."""
@@ -107,16 +109,21 @@ def canonical_spec_json(spec: Spec) -> str:
     )
 
 
-def input_hashes(transcripts: list[TranscriptInfo]) -> dict[str, str]:
-    """Hash selected eval-log files, once per source; never hash database files."""
-    paths = sorted(
+def input_hashes(transcripts: list[TranscriptInfo]) -> list[dict[str, str | None]]:
+    """Identify selected eval-log sources; hash only sources available locally."""
+    sources = sorted(
         {
-            Path(info.source_uri).resolve()
+            _input_source(info)
             for info in transcripts
             if info.source_type == "eval_log" and info.source_uri is not None
-        }
+        },
+        key=lambda source: source[0],
     )
-    return {str(path): file_sha256(path) for path in paths}
+    identities: list[dict[str, str | None]] = []
+    for path, local in sources:
+        sha256 = file_sha256(local) if local is not None and local.is_file() else None
+        identities.append({"path": path, "sha256": sha256})
+    return identities
 
 
 def file_sha256(path: Path) -> str:
@@ -158,4 +165,17 @@ def _callable_source(value: Any) -> dict[str, str] | None:
     if path is None:
         return None
     resolved = Path(path).resolve()
+    if not resolved.is_file():
+        return None
     return {"path": str(resolved), "sha256": file_sha256(resolved)}
+
+
+def _input_source(info: TranscriptInfo) -> tuple[str, Path | None]:
+    uri = info.source_uri
+    assert uri is not None
+    parsed = urlparse(uri)
+    if parsed.scheme and parsed.scheme != "file":
+        return uri, None
+    local = Path(url2pathname(parsed.path)) if parsed.scheme == "file" else Path(uri)
+    resolved = local.resolve()
+    return str(resolved), resolved
