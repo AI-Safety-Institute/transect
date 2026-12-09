@@ -234,6 +234,16 @@ to reload that exact scan rather than whichever scan is latest in its parent.
 After moving the source, pass `transcripts_location=` to `load()` to restore
 source viewing; see the [`load()` docstring](src/transect/api.py).
 
+`results.provenance` combines Transect's added run identities with Scout's
+recorded header and per-scanner parameters (`provenance.scan`). Scout metadata
+stores the installed Transect version, canonical `spec_id`, Spec source path
+and bytes hash, `sample` / `epochs` arguments, eval-log source identities and
+local file hashes, and custom layer source identities. A non-local eval-log
+source keeps its URI with no hash. OpenClaw scans retain their snapshot
+directory in Scout's transcript location without hashing its database files.
+`load()` reads this view without source files or judge calls; scans without the
+added metadata return `provenance=None`.
+
 ## Reading the report
 
 ![The Transect report on a CRUX AI R&D run: 71-phase timeline with the per-turn agreement strip (hovered: member votes, agreement with its denominator, and label provenance), human interventions, and token telemetry](docs/images/transect_report.png)
