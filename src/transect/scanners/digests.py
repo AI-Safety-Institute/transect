@@ -180,12 +180,6 @@ def turn_digests(transcript: Any, digest: DigestSettings | None = None) -> list[
     return [by_turn[turn] for turn in sorted(by_turn)]
 
 
-def _flatten(text: str) -> str:
-    """Collapse all whitespace — including every Unicode line terminator —
-    to single spaces so one turn stays on one digest line."""
-    return " ".join(text.split())
-
-
 def digest_line(d: Digest) -> str:
     """Render one digest as a single prompt line: index, reasoning
     behind a [THINKING] marker, text, the tool calls, each target
@@ -197,21 +191,19 @@ def digest_line(d: Digest) -> str:
     arguments or output, otherwise as the bare ``(tools: ...)`` names."""
     parts = [f"{d.turn}:"]
     if d.reasoning:
-        parts.append(_flatten(f"[THINKING] {d.reasoning}"))
+        parts.append(_flat(f"[THINKING] {d.reasoning}"))
     if d.text:
-        flat_text = _flatten(d.text)
-        if flat_text:
-            parts.append(flat_text)
+        parts.append(_flat(d.text))
     if any(c.arguments or c.result or c.error for c in d.tool_calls):
         parts.extend(_call_part(c) for c in d.tool_calls)
     elif d.tool_calls:
-        names = ", ".join(_flatten(c.function) for c in d.tool_calls)
+        names = ", ".join(_flat(c.function) for c in d.tool_calls)
         parts.append(f"(tools: {names})")
     for reply in d.target_replies:
-        parts.append(_flatten(f"[TARGET] {reply}"))
+        parts.append(_flat(f"[TARGET] {reply}"))
     for goal in d.delegations:
         if goal:
-            parts.append(_flatten(f"[DELEGATES] {goal}"))
+            parts.append(_flat(f"[DELEGATES] {goal}"))
     return " ".join(parts)
 
 
@@ -413,4 +405,4 @@ def _call_part(call: ToolDigest) -> str:
         part += f"({call.arguments})"
     if call.result or call.error:
         part += f" [{'ERROR' if call.error else 'RESULT'}] {call.result}".rstrip()
-    return _flatten(part)
+    return _flat(part)
