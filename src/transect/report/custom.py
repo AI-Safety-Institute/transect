@@ -138,8 +138,9 @@ def _viz_block(block, own: pd.DataFrame | None, ctx: SectionContext):
             "load-time validation should have refused this layer"
         )
     if isinstance(block, b.Table):
-        columns = block.columns or [c for c in frame.columns]
-        return [table(Data.from_dataframe(frame[columns]), height=_TABLE_HEIGHT)], None
+        columns = block.columns or list(frame.columns)
+        data = _empty_structs_as_text(frame[columns])
+        return [table(Data.from_dataframe(data), height=_TABLE_HEIGHT)], None
     if isinstance(block, b.TurnChart):
         return [_turn_chart(block, frame, ctx)], None
     if isinstance(block, b.TurnBand):
@@ -153,6 +154,22 @@ def _viz_block(block, own: pd.DataFrame | None, ctx: SectionContext):
 
 def _tip_name(column: str) -> str:
     return _TIP_RENAMES.get(column, column)
+
+
+def _empty_structs_as_text(frame: pd.DataFrame) -> pd.DataFrame:
+    """Render empty metadata objects as text for DuckDB compatibility."""
+    data = frame.copy()
+    for name in (name for name in data.columns if data[name].dtype == object):
+        present = data[name].dropna()
+        if (
+            not present.empty
+            and present.map(lambda value: isinstance(value, dict) and not value).all()
+        ):
+            # DuckDB rejects an Arrow struct with zero fields.
+            data[name] = data[name].map(
+                lambda value: "{}" if isinstance(value, dict) and not value else value
+            )
+    return data
 
 
 def _turn_chart(block: b.TurnChart, frame: pd.DataFrame, ctx: SectionContext):
