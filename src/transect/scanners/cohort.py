@@ -26,9 +26,9 @@ from inspect_ai.model import (
     ModelOutput,
     get_model,
 )
-from inspect_ai.scorer import Reference
 from inspect_scout import (
     AnswerStructured,
+    Reference,
     RefusalError,
     Result,
     Scanner,

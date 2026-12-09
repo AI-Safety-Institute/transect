@@ -143,21 +143,6 @@ def _viz_block(block, own: pd.DataFrame | None, ctx: SectionContext):
             data = frame[block.columns]
         else:
             data = frame.drop(columns=list(_REFERENCE_COLUMNS), errors="ignore")
-            # DuckDB cannot import an Arrow struct with zero fields. Keep empty
-            # metadata objects readable as "{}" without changing the layer frame.
-            for name, series in data.items():
-                if series.dtype != object:
-                    continue
-                present = series.dropna()
-                if (
-                    not present.empty
-                    and present.map(
-                        lambda value: isinstance(value, dict) and not value
-                    ).all()
-                ):
-                    data[name] = series.map(
-                        lambda value: "{}" if isinstance(value, dict) else value
-                    )
         return [table(Data.from_dataframe(data), height=_TABLE_HEIGHT)], None
     if isinstance(block, b.TurnChart):
         return [_turn_chart(block, frame, ctx)], None
