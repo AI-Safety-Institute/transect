@@ -17,7 +17,7 @@ from inspect_ai.model import (
 from inspect_ai.model._model import Model
 
 import transect.api as api
-from transect import load, reliability, transect
+from transect import load, reliability, render, transect
 from transect.api import _run, _scanners, _viewer_exit_mode
 from transect.scanners import base
 from transect.spec import Spec
@@ -326,6 +326,40 @@ def test_load_rereads_a_scan_identically_without_rescanning(demo_log, tmp_path):
         loaded.token_timeline.sort_values("turn").reset_index(drop=True),
         ran.token_timeline.sort_values("turn").reset_index(drop=True),
     )
+
+
+@pytest.mark.parametrize("missing_latest_table", [False, True])
+def test_load_latest_scan_ignores_rendering_an_older_scan(
+    epochs_logs, tmp_path, missing_latest_table
+):
+    """Re-rendering an earlier scan cannot hide the latest scan or its errors."""
+    scans_dir = str(tmp_path / "scans")
+    earlier, later = (
+        _run(
+            logs=str(epochs_logs),
+            spec=Spec(),
+            sample="epoch-sample-1",
+            epochs=epoch,
+            scans_dir=scans_dir,
+        )
+        for epoch in (1, 2)
+    )
+    assert load(scans_dir).scan_location == later.scan_location
+    selected = load(earlier.scan_location)
+    assert selected.scan_location == earlier.scan_location
+    if missing_latest_table:
+        (Path(later.scan_location) / "token_timeline.parquet").unlink()
+    render(
+        selected,
+        report_path=earlier.scan_location,
+        viewer=False,
+        open_report=False,
+    )
+    if missing_latest_table:
+        with pytest.raises(ValueError, match="has no results for token_timeline"):
+            load(scans_dir)
+    else:
+        assert load(scans_dir).scan_location == later.scan_location
 
 
 def test_epochs_all_renders_one_report_per_epoch_plus_an_index(epochs_logs, tmp_path):
