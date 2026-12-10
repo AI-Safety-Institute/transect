@@ -245,9 +245,10 @@ names a scan's snapshot) - the scan still loads afterwards, but renders
 without excerpts and viewer links. Supply only one file for each transcript
 identity in an invocation; duplicates raise before scanning. Identical judge
 requests can still replay from inspect-ai's separate response cache. For exact
-reloads, pass the saved `results.scan_location` rather than the parent directory;
-a parent selects its newest scan by modification time. Partial loads still
-require readable structural tables and valid mounted custom-frame contracts.
+reloads, pass the saved `results.scan_location`. A parent directory selects
+its newest scan by recorded creation time, using a scan's directory modification
+time when its creation time cannot be read. Partial loads still require readable
+structural tables and valid mounted custom-frame contracts.
 
 For an independently fresh response-cache run, point `INSPECT_CACHE_DIR` at
 a new empty directory before starting the process. Preserve existing caches
