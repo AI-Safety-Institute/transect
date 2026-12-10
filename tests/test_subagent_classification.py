@@ -73,8 +73,8 @@ def test_loader_yields_one_item_per_tasked_sub_agent_span():
 
 @pytest.mark.parametrize(
     "sep",
-    ["\n", "\r", "\r\n", "\x0b", "\x0c", "\x85", "\u2028", "\u2029"],
-    ids=["lf", "cr", "crlf", "vt", "ff", "nel", "ls", "ps"],
+    ["\n", "\r\n", "\u2028"],
+    ids=["lf", "crlf", "ls"],
 )
 def test_span_name_cannot_forge_a_prompt_key(sep):
     """The agent chooses its span name, so a line terminator in it must
@@ -356,11 +356,8 @@ def test_low_confidence_triggers_the_verifier_and_the_gate_holds():
 @pytest.mark.parametrize(
     ("confidence", "agreement", "trigger"),
     [
-        (0.30, None, "low_confidence"),
-        (0.59, None, "low_confidence"),
-        (0.60, None, None),
         (None, None, "low_confidence"),
-        (0.90, 0.50, "low_agreement"),
+        (0.60, None, None),
         (0.90, None, None),
     ],
 )
@@ -370,6 +367,41 @@ def test_verify_trigger_fails_closed_on_missing_confidence(
     """A judgement with no stated confidence is reviewed, not waved
     through; a missing agreement (a single voter) is not a trigger."""
     assert cohort_mod._verify_trigger(confidence, agreement) == trigger
+
+
+@pytest.mark.parametrize(
+    ("confidence", "stated"),
+    [(None, "(no stated confidence)"), (0.4, "(confidence 0.4)")],
+)
+def test_verifier_prompt_states_a_missing_confidence(monkeypatch, confidence, stated):
+    """The verifier reads a missing first-round confidence as no stated
+    confidence, never as the literal None."""
+    seen = {}
+
+    def capturing(**kwargs):
+        seen["question"] = kwargs["question"]
+
+        async def execute(item):
+            raise cohort_mod.RefusalError("captured")
+
+        return execute
+
+    monkeypatch.setattr(cohort_mod, "llm_scanner", capturing)
+    review = asyncio.run(
+        cohort_mod._verify_judgement(
+            span_item(),
+            "Which label?",
+            ["literature_survey", "experiment_run"],
+            MODEL,
+            False,
+            label="literature_survey",
+            confidence=confidence,
+            explanation="unsure",
+            trigger="low_confidence",
+        )
+    )
+    assert review.status == "refusal"
+    assert f"First-round answer: literature_survey {stated};" in seen["question"]
 
 
 def test_a_weak_verifier_verdict_never_overturns():

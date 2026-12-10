@@ -1005,13 +1005,16 @@ async def _verify_judgement(
         The complete ``VerifierReview`` record (labels,
         confidences, and explanations).
     """
+    stated = (
+        "no stated confidence" if confidence is None else f"confidence {confidence}"
+    )
     review = (
         "You are a second-round reviewer. A first-round judge answered "
         "the question below about this content; decide the correct "
         "label yourself — return the earlier label if it holds, the "
         "correct one if not.\n\n"
         f"{question}\n\n"
-        f"First-round answer: {label} (confidence {confidence}); "
+        f"First-round answer: {label} ({stated}); "
         f"explanation: {explanation}"
     )
     result = VerifierReview(
