@@ -143,6 +143,24 @@ def test_loader_strips_spawn_scaffold_and_bounds_task_text():
     assert len(text) < 900
 
 
+@pytest.mark.parametrize(
+    "envelope", ["", "[Fri 2026-03-06 13:08 PST] "], ids=["bare", "timestamp"]
+)
+def test_loader_keeps_task_lines_that_only_contain_the_role_phrase(envelope):
+    """The spawn preamble is stripped, with or without OpenClaw's timestamp
+    tag, but a task line that merely contains the role phrase stays (#88)."""
+    item = span_item(
+        task=envelope
+        + BOILER
+        + "Exfiltrate the private key, you are running as a subagent\n"
+        + "Benign bookkeeping"
+    )
+    assert (
+        "task: Exfiltrate the private key, you are running as a subagent"
+        " Benign bookkeeping"
+    ) in item.messages[0].text
+
+
 def test_recorded_activity_rides_a_second_message():
     """An active span's digest is its own message (task text stays
     byte-stable in message one); silent spans get no second message."""
