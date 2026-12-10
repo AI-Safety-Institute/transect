@@ -8,11 +8,13 @@ the HTML report (and brings up the Scout viewer) from either.
 import asyncio
 import atexit
 import dataclasses
+import json
 import os
 import socket
 import subprocess
 import sys
 import webbrowser
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import quote
@@ -310,8 +312,8 @@ def load(
     structural frames; ``scan_status`` names it and the error.
 
     Args:
-        scans_dir: A transect() ``scans_dir`` (the latest scan in it is
-            loaded) or a specific scan directory.
+        scans_dir: A transect() ``scans_dir`` (the latest scan by recorded
+            creation time is loaded) or a specific scan directory.
             ``results.scan_location`` records the exact scan resolved.
         extra_layers: The run's `Layer` list, to remount their frames
             from the stored scan (the frame fns re-run; a layer whose
@@ -853,12 +855,13 @@ def _resolve_scan(scans_dir: str) -> Path:
     """Resolve which scan to load.
 
     Each transect() run adds a new scan_id=* subdirectory under its
-    scans_dir. Given that parent, pick the newest by mtime; given a
-    specific scan directory (no scan_id=* children), use it as-is."""
+    scans_dir. Given that parent, pick the newest by recorded creation
+    time; given a specific scan directory (no scan_id=* children), use
+    it as-is."""
     root = Path(scans_dir)
     scans = sorted(
         (p for p in root.glob("scan_id=*") if p.is_dir()),
-        key=lambda p: p.stat().st_mtime,
+        key=_scan_created_at,
     )
     if scans:
         return scans[-1]
@@ -868,6 +871,17 @@ def _resolve_scan(scans_dir: str) -> Path:
         f"no scan found under {scans_dir} - expected a scans_dir with "
         "scan_id=* subdirectories, or one specific scan directory"
     )
+
+
+def _scan_created_at(scan: Path) -> float:
+    """Order scans by the timestamp recorded by Scout."""
+    try:
+        with (scan / "_scan.json").open(encoding="utf-8") as header:
+            timestamp = json.load(header)["timestamp"]
+        return datetime.fromisoformat(timestamp).timestamp()
+    except (KeyError, OSError, OverflowError, TypeError, ValueError):
+        # Keep the old ordering fallback so load can surface an unreadable scan.
+        return scan.stat().st_mtime
 
 
 def _task_name(results: TransectResults) -> str | None:
