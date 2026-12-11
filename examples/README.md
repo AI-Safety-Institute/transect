@@ -1,5 +1,9 @@
 # Transect examples
 
+The [deterministic findings example](findings/README.md) exercises source-bound
+findings, common evidence and stored reload with scripted mock judges. It makes
+no paid model calls.
+
 Runnable examples. Each script scans the demo eval log in this
 directory, renders the HTML report, and brings up the Scout
 viewer.

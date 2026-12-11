@@ -18,6 +18,7 @@ Label = Literal[
 ]
 BindingStatus = Literal["resolved", "unresolved", "invalid"]
 MatchDecision = Literal["same", "different", "unresolved"]
+SummaryStatus = Literal["judged_yes", "undetermined", "judged_no_findings"]
 Outcome = Literal[
     "ok", "empty", "refusal", "parse_failure", "error", "budget_exhausted", "incomplete"
 ]
@@ -214,7 +215,7 @@ class ClassificationRun(Contract):
 
 
 class FindingSummary(Contract):
-    status: Literal["judged_yes", "undetermined", "judged_no_findings"]
+    status: SummaryStatus
     candidate_count: int
     qualifying_count: int
     unresolved_count: int

@@ -104,3 +104,11 @@ def test_snapshot_requires_a_digest():
         SnapshotBinding(
             source_sha256=str(Path("a.eval")), parent_transcript_id="source"
         )
+
+
+def test_reused_call_id_cannot_attach_two_different_results():
+    """Ambiguous tool-call IDs cannot bind an earlier check to a later result."""
+    transcript = source_transcript()
+    transcript.events[2].output.message.tool_calls[0].id = "check"
+    with pytest.raises(ValueError, match="tool-call"):
+        build_catalogue(transcript, snapshot())

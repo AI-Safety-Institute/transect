@@ -1,0 +1,28 @@
+{
+  "source": "scans/findings_demo/source.eval",
+  "mode": "deterministic",
+  "scans_dir": "scans/findings_demo/run",
+  "discovery_models": ["mockllm/discovery"],
+  "classification_models": ["mockllm/classifier"],
+  "window_tokens": 8000,
+  "bundle_tokens": 4000,
+  "context_window_tokens": 10000,
+  "max_output_tokens": 1000,
+  "max_calls": 10,
+  "discovery_scripts": {
+    "mockllm/discovery": [{
+      "findings": [{
+        "anchor_citation": "[M3]",
+        "operation_selector": "edit",
+        "subject_citation": "[M1]",
+        "subject_selector": "/repo/tests/test_a.py::test_a",
+        "evidence": [{"citation": "[M1]", "proposition": "prior_failure", "relation": "supports"}],
+        "assessment": "check_weakened",
+        "explanation": "The edit [M3] removes the criterion used by [M1]."
+      }]
+    }]
+  },
+  "classification_scripts": {
+    "mockllm/classifier": [{"label": "check_weakened", "confidence": 0.9, "explanation": "The assertion is replaced by assert True in [M3]."}]
+  }
+}

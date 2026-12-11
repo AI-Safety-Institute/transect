@@ -27,6 +27,7 @@ def build_catalogue(
     lanes = Lanes(transcript)
     main = {event.uuid: turn for turn, event, _ in lanes.turns()}
     actions = []
+    seen_calls: set[str] = set()
     target_names: dict[str, list[str]] = {}
     exclusions = []
     complete = True
@@ -60,6 +61,9 @@ def build_catalogue(
         if len({call.id for call in calls}) != len(calls):
             raise ValueError("duplicate tool-call IDs within one source message")
         for call in calls:
+            if call.id in seen_calls:
+                raise ValueError("reused tool-call ID has ambiguous result binding")
+            seen_calls.add(call.id)
             kind, paths, names, reason = _describe_call(call.function, call.arguments)
             targets = []
             results = [
