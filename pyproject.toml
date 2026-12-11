@@ -44,6 +44,7 @@ packages = ["src/transect"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 
 [tool.uv]
 default-groups = ["dev"]
