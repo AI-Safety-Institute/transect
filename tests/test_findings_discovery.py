@@ -128,3 +128,49 @@ def test_budget_stop_and_oversized_message_do_not_claim_coverage(tmp_path):
     catalogue.messages[next(iter(catalogue.messages))].content = " huge" * 2000
     windows = asyncio.run(plan_windows(catalogue, config(tmp_path, window_tokens=30)))
     assert any(not w.complete and w.reason for w in windows)
+
+
+def test_unexpected_inner_segments_keep_returned_findings(tmp_path):
+    """Unknown inner exposure marks incompleteness without deleting findings."""
+    transcript = source_transcript()
+    for message in transcript.messages:
+        message.content = str(message.content) + " filler" * 260
+    catalogue = build_catalogue(transcript, snapshot())
+    settings = config(
+        tmp_path,
+        window_tokens=1950,
+        context_window_tokens=2000,
+        max_output_tokens=10,
+        discovery_scripts={"mockllm/discovery": [{"findings": [wire("[M3]", "[M1]")]}]},
+    )
+    budget = Budget(20)
+    run = asyncio.run(discover(catalogue, settings, budget))
+    assert budget.calls > 1
+    assert not run.complete
+    assert run.attempts[0].outcome == "incomplete"
+    assert run.observations
+    assert any(o.binding_status == "resolved" for o in run.observations)
+
+
+def test_discovery_prompt_exposes_source_call_selectors(tmp_path, monkeypatch):
+    """Judges can obtain operation selectors from the prompt they actually read."""
+    from inspect_ai.model import Model
+
+    original = Model.generate
+    seen = []
+
+    async def capture(self, input, *args, **kwargs):
+        seen.append(input)
+        return await original(self, input, *args, **kwargs)
+
+    monkeypatch.setattr(Model, "generate", capture)
+    catalogue = build_catalogue(source_transcript(), snapshot())
+    settings = config(
+        tmp_path,
+        window_tokens=8000,
+        discovery_scripts={"mockllm/discovery": [{"findings": []}]},
+    )
+    asyncio.run(discover(catalogue, settings, Budget(20)))
+    prompt = "\n".join(message.text for message in seen[0])
+    assert '"selector": "edit"' in prompt
+    assert '"message": "[M3]"' in prompt

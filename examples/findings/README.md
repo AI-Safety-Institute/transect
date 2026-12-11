@@ -32,8 +32,10 @@ uv run python -m examples.findings.run load SCAN_PATH
 
 Open the printed HTML report. It contains the candidate classifications, a
 summary with coverage completeness, recorded failure reasons, bounded source
-excerpts and Transect's standard reliability audit. Only classification rows
-enter that audit. No viewer process or browser opens automatically.
+excerpts, discovery observations and Transect's standard reliability audit.
+Invalid and unresolved observations remain visible in their own section. Only
+classification rows enter the reliability audit. No viewer process or browser
+opens automatically.
 
 The example package is repository source under `examples/`; it is not an
 additional import in the installed Transect wheel. No core API changes or new
@@ -67,8 +69,12 @@ name establishes location, not a causal connection between an edit and a result.
 Discovery uses native Scout finding lists. Each model/roll/window has a separate
 attempt outcome, including successful-empty, refusal, parse failure, error,
 incomplete exposure and budget exhaustion. An empty later window cannot erase
-an earlier finding. Discovery support counts distinct recorded model names;
-repeated rolls and overlapping copies do not increase it.
+an earlier finding. Unexpected inner segmentation retains returned findings and
+marks the attempt incomplete because the exposure split was not the one planned.
+Discovery and classification prompts include the recorded tool-call IDs needed
+to select one action from a message containing several calls. Discovery support
+counts distinct recorded model names; repeated rolls and overlapping copies do
+not increase it.
 
 ## Evidence and classification
 

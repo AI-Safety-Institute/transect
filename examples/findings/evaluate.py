@@ -41,6 +41,7 @@ def score_run(predictions: list[dict], reference: list[dict]) -> dict:
     positive = {row["key"] for row in reference if row["label"] == "check_weakened"}
     reference_labels = {row["key"]: row["label"] for row in reference}
     found = set()
+    predicted_keys = set()
     false_positives = duplicates = unresolved = label_errors = 0
     for prediction in predictions:
         key = prediction["key"]
@@ -50,8 +51,11 @@ def score_run(predictions: list[dict], reference: list[dict]) -> dict:
             label_errors += 1
         if prediction["label"] != "check_weakened":
             continue
-        if key in found:
+        if key is not None and key in predicted_keys:
             duplicates += 1
+        if key is not None:
+            predicted_keys.add(key)
+        if key in found:
             false_positives += 1
         elif key in positive:
             found.add(key)

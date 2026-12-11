@@ -29,6 +29,7 @@ from .models import (
     WireFinding,
     stable_id,
 )
+from .source import selector_catalogue
 
 PREPROCESSOR: MessagesPreprocessor[Any] = MessagesPreprocessor(exclude_system=False)
 QUESTION = (
@@ -115,8 +116,14 @@ async def discover(
                     script = scripts[script_index]
                     before = budget.calls
                     model = _scripted_discovery_model(name, script, config, budget)
+                    selector_text = await selector_catalogue(
+                        catalogue,
+                        window.message_ids,
+                        include_system=True,
+                    )
+                    window.selector_prompt_sha256 = stable_id(selector_text)
                     scan = llm_scanner(
-                        question=QUESTION,
+                        question=QUESTION + selector_text,
                         answer=AnswerStructured(type=list[WireFinding], max_attempts=1),
                         model=model,
                         cache=False,
@@ -132,17 +139,17 @@ async def discover(
                     )
                     native = await scan(item)
                     results = flatten_results(native)
-                    if budget.calls - before != 1:
-                        outcome = "incomplete"
-                        raise ValueError(
-                            "unexpected inner segmentation or repeated generation"
-                        )
                     observations.extend(
                         bind_observation(
                             result, catalogue, name, roll, window.window_id
                         )
                         for result in results
                     )
+                    if budget.calls - before != 1:
+                        outcome = "incomplete"
+                        raise ValueError(
+                            "unexpected inner segmentation or repeated generation"
+                        )
                     outcome = "ok" if results else "empty"
                 except BudgetExceeded as exc:
                     outcome, error = "budget_exhausted", str(exc)

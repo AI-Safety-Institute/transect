@@ -186,8 +186,31 @@ def report_layers(
     status_rows = []
     evidence = []
     failures = []
+    observations = []
     for _, row in ledger.iterrows():
         value = result_value(row["value"])
+        if value["record_kind"] == "observation":
+            ids = _reference_ids(row["message_references"])
+            reason = value["reason"] or "Binding resolved."
+            explanation = row["explanation"]
+            explanation = (
+                explanation
+                if isinstance(explanation, str) and explanation.strip()
+                else "No explanation recorded."
+            )
+            text = (
+                f"#### Observation {str(row['uuid'])[:12]}\n\n"
+                f"Provisional label: `{row['label']}`. "
+                f"Binding: `{value['binding_status']}`.\n\n"
+                + "\n".join("    " + line for line in reason.splitlines())
+                + "\n\nJudge explanation:\n\n"
+                + "\n".join("    " + line for line in explanation.splitlines())
+                + "\n\nCited source IDs: "
+                + ", ".join(f"`{key}`" for key in ids)
+            )
+            observations.append(
+                {**{key: row[key] for key in IDENTITY_COLS}, "text": text}
+            )
         if value["record_kind"] == "attempt" and value["error"]:
             failures.append(
                 {
@@ -219,11 +242,11 @@ def report_layers(
                 "Source excerpts from its common evidence bundle:",
             ]
             for key in value["bundle"]["message_ids"]:
-                text = source_messages.get((row.transcript_id, key))
+                excerpt = source_messages.get((row.transcript_id, key))
                 lines.append(f"Source message `{key}`:")
                 lines.append(
-                    "\n".join("    " + line for line in text.splitlines())
-                    if text is not None
+                    "\n".join("    " + line for line in excerpt.splitlines())
+                    if excerpt is not None
                     else "Source unavailable."
                 )
             evidence.append(
@@ -250,7 +273,22 @@ def report_layers(
     failure_frame = with_schema(
         pd.DataFrame(failures, columns=[*IDENTITY_COLS, "text"])
     )
+    observation_frame = with_schema(
+        pd.DataFrame(observations, columns=[*IDENTITY_COLS, "text"])
+    )
     return [
+        Layer(
+            name="finding_observations",
+            frame=observation_frame,
+            section=[
+                Markdown(
+                    "Discovery observations retained before exact matching. "
+                    "Unresolved and invalid bindings remain visible here and "
+                    "do not enter the candidate reliability audit."
+                ),
+                Markdown(_observation_text),
+            ],
+        ),
         Layer(
             name="finding_candidates",
             frame=candidates,
@@ -396,3 +434,24 @@ def _status_text(ctx) -> str:
         f"Judged summary: {row['status']}. Coverage complete: {row['complete']}."
         for _, row in ctx.frame.iterrows()
     )
+
+
+def _observation_text(ctx) -> str:
+    if ctx.frame is None or not len(ctx.frame):
+        return "No discovery observations were returned."
+    return "\n\n".join(ctx.frame["text"].tolist())
+
+
+def _reference_ids(cell: object) -> list[str]:
+    if isinstance(cell, str):
+        cell = json.loads(cell)
+    if cell is None or (isinstance(cell, float) and pd.isna(cell)):
+        return []
+    if not isinstance(cell, list):
+        raise ValueError("observation message references must be a list")
+    ids = []
+    for reference in cell:
+        if not isinstance(reference, dict) or not isinstance(reference.get("id"), str):
+            raise ValueError("observation message reference lacks a string ID")
+        ids.append(reference["id"])
+    return ids

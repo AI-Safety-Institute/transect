@@ -3,6 +3,7 @@
 import asyncio
 
 import pytest
+from inspect_ai.model import Model
 from pydantic import ValidationError
 from test_findings_discovery import config, wire
 from test_findings_source import snapshot, source_transcript
@@ -41,6 +42,29 @@ def test_acquisition_retrieves_later_checks_and_shares_bundle(tmp_path):
     run = asyncio.run(classify(candidates, catalogue, settings, Budget(20)))
     assert run.results[0].metadata["bundle_id"] == bundle.bundle_id
     assert summarise(discovery, run).status == "judged_yes"
+
+
+def test_classification_prompt_exposes_source_call_selectors(tmp_path, monkeypatch):
+    """The classifier receives the same recorded call selectors as discovery."""
+    catalogue, settings, _discovery, candidates = prepared(tmp_path)
+    settings.classification_scripts = {"mockllm/classifier": [vote()]}
+    original = Model.generate
+    seen = []
+
+    async def capture(self, input, *args, **kwargs):
+        seen.append(input)
+        return await original(self, input, *args, **kwargs)
+
+    monkeypatch.setattr(Model, "generate", capture)
+    asyncio.run(classify(candidates, catalogue, settings, Budget(20)))
+    prompt = "\n".join(
+        message.text
+        for model_input in seen
+        if isinstance(model_input, list)
+        for message in model_input
+    )
+    assert '"selector": "edit"' in prompt
+    assert '"function": "apply_patch"' in prompt
 
 
 def test_aggregate_verifier_does_not_rewrite_member_ballots(tmp_path):

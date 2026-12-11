@@ -89,6 +89,52 @@ def test_changed_source_is_not_used_as_original_evidence(findings_run):
         load_findings(findings_run.scan_location)
 
 
+@pytest.mark.parametrize(
+    "finding,reason",
+    [
+        (
+            wire("[M999]", "[M1]"),
+            "citation does not resolve in this observation",
+        ),
+        (
+            wire("[M1]", None, "check"),
+            "subject does not select one recorded check target",
+        ),
+    ],
+)
+def test_unresolved_observations_are_visible_without_entering_the_audit(
+    tmp_path, finding, reason
+):
+    """Unresolved reports retain their provisional judgment and binding reason."""
+    source = tmp_path / "unresolved.eval"
+    generate_findings_eval(source)
+    result = run_findings(
+        str(source),
+        config(
+            tmp_path / "scans",
+            window_tokens=8000,
+            discovery_scripts={"mockllm/discovery": [{"findings": [finding]}]},
+        ),
+    )
+    assert result.layer_frames["finding_candidates"].empty
+    html = Path(result.report_paths[0]).read_text()
+    assert reason in html
+    assert "Provisional label: <code>check_weakened</code>" in html
+
+
+def test_synthetic_header_contains_only_its_own_run_facts(tmp_path):
+    """The demonstration does not inherit unrelated token totals and timing."""
+    from inspect_ai.log import read_eval_log
+
+    source = tmp_path / "synthetic.eval"
+    generate_findings_eval(source)
+    log = read_eval_log(str(source))
+    assert log.eval.task == "synthetic_findings"
+    assert log.eval.model == "mockllm/agent"
+    assert log.samples[0].model_usage["mockllm/agent"].total_tokens == 360
+    assert log.samples[0].total_time is None
+
+
 def test_snapshot_is_retained_separately_from_input(tmp_path):
     """Moving the user's original file does not remove the retained snapshot."""
     source = tmp_path / "source.eval"

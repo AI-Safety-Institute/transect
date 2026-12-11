@@ -156,6 +156,7 @@ class SourceWindow(Contract):
     content_hashes: list[str]
     complete: bool
     reason: str | None = None
+    selector_prompt_sha256: str | None = None
 
 
 class Attempt(Contract):
@@ -198,6 +199,7 @@ class EvidenceBundle(Contract):
     content_hashes: list[str]
     complete: bool
     reason: str | None = None
+    selector_prompt_sha256: str | None = None
 
 
 class DiscoveryRun(Contract):

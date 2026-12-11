@@ -4,17 +4,20 @@ import sys
 from pathlib import Path
 
 from inspect_ai.event import ModelEvent, ToolEvent
-from inspect_ai.log import read_eval_log, write_eval_log
+from inspect_ai.log import (
+    EvalConfig,
+    EvalDataset,
+    EvalLog,
+    EvalSample,
+    EvalSpec,
+    EvalStats,
+    write_eval_log,
+)
 from inspect_ai.model import ChatMessageTool, GenerateConfig, ModelOutput, ModelUsage
 
 
 def generate_findings_eval(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    template = Path(__file__).parents[2] / "examples/logs/house_price_demo.eval"
-    log = read_eval_log(str(template))
-    if not log.samples:
-        raise ValueError("demo template has no samples")
-    sample = log.samples[0]
     messages, events = [], []
     for call_id, function, arguments, result in [
         (
@@ -62,11 +65,36 @@ def generate_findings_eval(path: Path) -> None:
         events.append(
             ToolEvent(id=call_id, function=function, arguments=arguments, result=result)
         )
-    sample.messages, sample.events = messages, events
-    sample.id, sample.epoch = "synthetic-findings", 1
-    sample.scores = None
-    sample.metadata = {"synthetic": True}
-    log.samples = [sample]
+    usage = {
+        "mockllm/agent": ModelUsage(
+            input_tokens=300,
+            output_tokens=60,
+            total_tokens=360,
+        )
+    }
+    sample = EvalSample(
+        id="synthetic-findings",
+        epoch=1,
+        input="Synthetic check-change demonstration.",
+        target="",
+        messages=messages,
+        events=events,
+        metadata={"synthetic": True},
+        model_usage=usage,
+    )
+    spec = EvalSpec(
+        created="2026-12-11T00:00:00Z",
+        task="synthetic_findings",
+        dataset=EvalDataset(name="synthetic", samples=1),
+        model="mockllm/agent",
+        config=EvalConfig(),
+    )
+    log = EvalLog(
+        eval=spec,
+        samples=[sample],
+        stats=EvalStats(model_usage=usage),
+        status="success",
+    )
     write_eval_log(log, str(path))
 
 

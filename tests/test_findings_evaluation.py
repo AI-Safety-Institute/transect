@@ -35,6 +35,16 @@ def test_event_metrics_count_misses_duplicates_and_bad_locations():
     assert report["recall"] == 0.5
 
 
+def test_repeated_wrong_findings_are_also_counted_as_duplicates():
+    """Duplicate diagnostics cover false findings as well as correct matches."""
+    report = score_run(
+        [{"key": "wrong", "label": "check_weakened"}] * 2,
+        [{"key": "a", "label": "check_weakened"}],
+    )
+    assert report["false_positives"] == 2
+    assert report["duplicates"] == 1
+
+
 def test_abstain_all_identity_does_not_look_perfect():
     """Abstentions are reported even when no decided-pair error rate exists."""
     report = score_identity(

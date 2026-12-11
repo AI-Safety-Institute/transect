@@ -1,11 +1,13 @@
 """Locate recorded main-lane actions without executing transcript commands."""
 
+import json
 import posixpath
 import re
 import shlex
+from typing import Any
 
 from inspect_ai.model import ChatMessage, ChatMessageAssistant, ChatMessageTool
-from inspect_scout import Transcript
+from inspect_scout import MessagesPreprocessor, Transcript, message_numbering
 
 from transect.scanners.helpers import Lanes
 
@@ -109,6 +111,40 @@ def build_catalogue(
         exclusions=exclusions,
         eligible_message_ids=[key for key in messages if key in eligible],
     )
+
+
+async def selector_catalogue(
+    catalogue: SourceCatalogue,
+    message_ids: list[str],
+    *,
+    include_system: bool,
+) -> str:
+    preprocessor = MessagesPreprocessor[Any](exclude_system=not include_system)
+    render, _, label_for_id = message_numbering(preprocessor, label_for_id=True)
+    await render([catalogue.messages[key] for key in message_ids])
+    selectors: list[dict[str, object]] = []
+    for key in message_ids:
+        label = label_for_id(key)
+        if label is None:
+            continue
+        citation = f"[{label}]"
+        message = catalogue.messages[key]
+        calls = message.tool_calls if isinstance(message, ChatMessageAssistant) else []
+        for ordinal, call in enumerate(calls or [], 1):
+            selectors.append(
+                {
+                    "message": citation,
+                    "call_ordinal": ordinal,
+                    "selector": call.id,
+                    "function": call.function,
+                }
+            )
+    text = (
+        "\nSource-bound tool-call selectors. Call ordinal is the recorded order "
+        "inside that displayed message. Choose the selector for the focal call.\n"
+        + json.dumps(selectors, ensure_ascii=True)
+    )
+    return text
 
 
 def _absolute_path(path: str, cwd: str | None) -> str | None:
