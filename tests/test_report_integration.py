@@ -51,6 +51,31 @@ SCENARIOS = {
     ),
 }
 
+
+def test_findings_example_renders_in_browser(tmp_path):
+    """Finding tables and source evidence mount with no silent browser failures."""
+    from fixtures.generate_findings_eval import generate_findings_eval
+    from test_findings_classification import vote
+    from test_findings_discovery import config, wire
+
+    from examples.findings.layer import run_findings
+
+    source = tmp_path / "synthetic.eval"
+    generate_findings_eval(source)
+    result = run_findings(
+        str(source),
+        config(
+            tmp_path / "scans",
+            window_tokens=8000,
+            discovery_scripts={
+                "mockllm/discovery": [{"findings": [wire("[M3]", "[M1]")]}]
+            },
+            classification_scripts={"mockllm/classifier": [vote()]},
+        ),
+    )
+    _assert_no_page_errors(result.report_paths[0], min_charts=2)
+
+
 _STORE_CONTENT = {
     # each store's planted signals, as rendered copy; flags counted
     # twice (once inline in the entity's own section, once in the audit)
