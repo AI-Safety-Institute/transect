@@ -250,3 +250,25 @@ def test_scan_status_view_lists_billed_usage_by_scanner_and_model():
     ]
     assert (rows[-2]["total"], rows[-2]["cost"]) == ("2,468", "$0.0250")
     assert rows[-1]["cost"] is None
+
+
+@pytest.mark.parametrize(
+    "complete, errors, no_units", [(True, 0, True), (False, 0, False), (True, 1, False)]
+)
+def test_subagent_loader_without_units(complete, errors, no_units):
+    """Scout writes no table when a completed scan has no sub-agent tasks."""
+    raw = raw_scan(
+        "transect/subagent_classification",
+        [],
+        complete=complete,
+        scanned=0,
+        errors=errors,
+    )
+    raw.scanners = {}
+    status = build_scan_status(raw, set())
+    (coverage,) = status.scanners
+    assert coverage.no_units is no_units
+    assert status.has_failures is not no_units
+    cell = scan_status_view(status)["rows"][0]["completed"]
+    assert (cell["bg"] is None) is no_units
+    assert cell["text"] == ("0 of 1 · no units" if no_units else "0 of 1")

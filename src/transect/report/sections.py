@@ -1521,7 +1521,9 @@ def scan_status_view(status) -> dict:
                 "name": scanner.scanner,
                 "sub": None if scanner.mounted else "not mounted",
                 "completed": _status_cell(
-                    f"{completed} of {of}", bad=completed < of or of == 0
+                    f"{completed} of {of}"
+                    + (" · no units" if scanner.no_units else ""),
+                    bad=scanner.has_failures or of == 0,
                 ),
                 "errors": _status_count(scanner.errors),
             }

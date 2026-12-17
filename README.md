@@ -243,7 +243,8 @@ appear as swimlanes placed by wall-clock, never as turns of their own):
 
 - **Flags**: a red flag at the very top marks scan execution failures; it
   links to the run-wide "Scan execution & coverage" section at the bottom,
-  which also tables the judges' own token usage.
+  which also tables the judges' own token usage. A completed sub-agent
+  scan with no tasks to classify shows **no units** in a neutral cell.
 - **Eval setup**: model, scaffold, verbatim prompts (including Inspect's
   compaction prompt and memory nudge), compaction threshold, limits, run summary.
 - **Phase timeline**: the phase band plus the per-turn judge-agreement strip.
