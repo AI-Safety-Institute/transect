@@ -97,11 +97,16 @@ class ScannerCoverage:
     errors: int = 0
     model_usage: list[ModelTokenUsage] = field(default_factory=list)
 
+    no_units: bool = False
+    """The completed sub-agent loader had no tasks to classify."""
+
     @property
     def missing_scans(self) -> int | None:
         """Transcripts in scope that no recorded scan reached."""
         if self.total_transcripts is None:
             return None
+        if self.no_units:
+            return 0
         return max(0, self.total_transcripts - self.scanned_transcripts)
 
     @property
@@ -239,6 +244,18 @@ def build_scan_status(raw: ScanResultsDF, mounted_scanners: set[str]) -> ScanSta
         # a missing results table leaves no usable output at all
         coverage.completed_transcripts = (
             0 if table_missing else max(0, coverage.scanned_transcripts - len(errored))
+        )
+        # Scout records a zero summary but writes no table when the span
+        # loader yields nothing. A missing table after any scan is an error.
+        coverage.no_units = (
+            spec.name == "transect/subagent_classification"
+            and raw.complete is True
+            and total is not None
+            and total > 0
+            and summary is not None
+            and summary.scans == summary.errors == summary.results == 0
+            and coverage.errors == 0
+            and (table is None or table.empty)
         )
         status.scanners.append(coverage)
     return status
