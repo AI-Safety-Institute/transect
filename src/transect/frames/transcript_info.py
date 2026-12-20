@@ -38,7 +38,8 @@ Columns (identity prefix explained in common.py):
   intro, not analysis columns - parse the source log for analysis).
 - eval_family: "petri" when the run's model roles name an auditor and
   a target (the report then adds the target conversation section);
-  None otherwise.
+  "swarm" when a swarm was scanned through its team view
+  (`transect.swarm`); None otherwise.
 - header_available: whether the source log's header was read at scan
   time (False on OpenClaw imports - no header exists there).
 - task_file / task_version: the eval code's task provenance.

@@ -168,6 +168,7 @@ Key arguments and what they mean:
 | `extra_layers` | user-injected `Layer` additions (own judged classification, sections, tags, audit block) - authoring them is the add-a-layer skill's subject |
 | `section_order` | report section order: listed sections first in the given order, unlisted follow in default order, the audit always last. Keys are `transect.report.SECTION_KEYS` plus each custom layer's name; also on `render()` |
 | `petri_full_text` | on a Petri audit, render each target exchange card whole instead of capped like an excerpt (default off; the Scout viewer link always has the full text); also on `render()` |
+| `swarm_axis` | read a swarm (peer agents in one sample, no orchestrator) through its team view: `transect.SwarmAxis()` makes the swarm's own events the axis and each member a sub-agent lane; `tools=(...)` adds the named tools' calls. Default `None` reads transcripts as recorded, where a swarm errors with no single orchestrator lane |
 
 A Petri audit (`transcript_info.eval_family == "petri"`, from the recorded
 auditor and target model roles) puts the auditor on the turn axis, so the
@@ -179,6 +180,13 @@ replies in the auditor's digests; the Target conversation section
 draws the target's branch tree (phase segments, discarded calls grey), and
 each phase card hosts the target exchanges its auditor turns drove, with a
 marker where a rollback opened a trajectory.
+
+A swarm read with `swarm_axis` (`transcript_info.eval_family == "swarm"`)
+has team turns on its axis: role `swarm`, one per team event (start,
+delivered record, wait outcome, member end, first sample limit, named tool
+call), with no input, tools or tokens. Its members are sub-agent lanes, so
+the phases describe the team and the sub-agent classifier labels each
+member. Token surfaces show no data for team turns, never zero.
 
 Judge requests use inspect-ai's response cache. An identical request with
 a matching cache entry can replay; a repeated invocation does not guarantee

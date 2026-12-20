@@ -15,6 +15,7 @@ from transect.scanners.helpers import (
     is_model_turn,
     turn_message,
 )
+from transect.swarm import EVAL_FAMILY as SWARM_FAMILY, is_team_view
 
 # inspect-ai ModelUsage attribute names, used verbatim as dataframe columns
 _USAGE_FIELDS = (
@@ -129,7 +130,8 @@ def eval_setup() -> Scanner[Transcript]:
     - ``task_args`` / ``generate_config`` / ``model_roles``: from the
       importer's per-sample transcript metadata; None where absent.
     - ``eval_family``: ``"petri"`` when the model roles name an auditor
-      and a target (`transect.petri.is_petri`), else None.
+      and a target (`transect.petri.is_petri`), ``"swarm"`` on a swarm's
+      team view (`transect.swarm.team_view`), else None.
     - ``header``: the source log's header subset (eval config incl.
       limits, sandbox, dataset, scorers, task file + version), read
       here from ``transcript.source_uri`` (header-only, memoised per
@@ -163,7 +165,7 @@ def eval_setup() -> Scanner[Transcript]:
             "task_args": meta.get("task_args"),
             "generate_config": meta.get("generate_config"),
             "model_roles": meta.get("model_roles"),
-            "eval_family": EVAL_FAMILY if is_petri(meta.get("model_roles")) else None,
+            "eval_family": _eval_family(meta),
             "header": header,
             "compaction_prompt": prompt if isinstance(prompt, str) else None,
         }
@@ -277,7 +279,9 @@ def human_intervention() -> Scanner[Transcript]:
       records the decision, not the modified call.
 
     Messages recorded in Inspect's initial state are supplied task
-    history, never interventions or generated turns. Without that
+    history, never interventions or generated turns. Neither is a lane's
+    brief: a message only a lane's first call saw (a swarm member's
+    preamble), which reached no orchestrator turn. Without that
     provenance, the first user message that arrived on a human channel
     (operator or input) is treated as the task prompt.
 
@@ -341,6 +345,15 @@ def human_intervention() -> Scanner[Transcript]:
         ]
         next_turn = 0
         initial_ids, seen_task_prompt = _initial_input_ids(lanes.events)
+        # what a lane's first call opened with is that lane's brief (a swarm
+        # member's preamble, a delegated task); one no orchestrator call saw
+        # reached no orchestrator turn, so it is no intervention
+        lane_briefs = {
+            seen_message.id
+            for first in lanes.first_models.values()
+            for seen_message in first.input
+            if seen_message.id is not None
+        }
         for message in transcript.messages:
             if message.id in initial_ids:
                 continue
@@ -372,6 +385,8 @@ def human_intervention() -> Scanner[Transcript]:
                 continue
             if not seen_task_prompt:
                 seen_task_prompt = True
+                continue
+            if seen is None and message.id in lane_briefs:
                 continue
             if seen is not None:
                 next_turn = max(next_turn, seen)
@@ -432,6 +447,15 @@ def _initial_input_ids(events: list[Any]) -> tuple[set[str], bool]:
             ids.add(message["id"])
             has_task_prompt = has_task_prompt or message["role"] == "user"
     return ids, has_task_prompt
+
+
+def _eval_family(metadata: dict[str, Any]) -> str | None:
+    """The eval family a transcript's metadata names, if any."""
+    if is_petri(metadata.get("model_roles")):
+        return EVAL_FAMILY
+    if is_team_view(metadata):
+        return SWARM_FAMILY
+    return None
 
 
 def _input_answer(event: Any, prompt: str | None) -> str:

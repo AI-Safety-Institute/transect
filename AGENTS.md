@@ -37,7 +37,7 @@ store -> frames -> report.
 
 | Layer | Where | Owns |
 |---|---|---|
-| API | `src/transect/api.py` | `transect()` / `load()` / `render()`, viewer spawn, epoch loop, and the OpenClaw import driver (`_openclaw_files` / `_import_openclaw`) |
+| API | `src/transect/api.py` | `transect()` / `load()` / `render()`, viewer spawn, epoch loop, the OpenClaw import driver (`_openclaw_files` / `_import_openclaw`) and the swarm team-view import (`_import_team_views`) |
 | Spec | `src/transect/spec.py` | `Spec` / `Phase` / `load_spec` - the user's eval vocabulary |
 | Selection | `src/transect/selection.py` | sample + epoch selection before any judge spend |
 | Ingestion | `src/transect/ingestion/` | the vendored OpenClaw telemetry parser only - the import logic that drives it lives in `api.py` (`.eval` logs are read natively by Scout) |
@@ -145,7 +145,8 @@ scanner change take effect; run a new scan and retain both results for compariso
   and span-less calls are off the axis; unrelated spans that each hold
   auditor turns raise rather than combining independent audits.
   A transcript with model turns but no single
-  orchestrator agent raises rather than guessing.
+  orchestrator agent raises rather than guessing; a swarm is read through
+  its team view instead when `swarm_axis` is set (Swarm eval family).
 - **Judge digests.** `scanners.digests.turn_digests` is the one builder
   of what the phase judge, its verifier, the narrator and the
   `digest_turns` loader read per orchestrator turn, and one
@@ -197,6 +198,27 @@ scanner change take effect; run a new scan and retain both results for compariso
   `tests/nested_petri.py` builds the embedded shape from it at test time,
   its first epoch wrapped in a seed writer's tool call and a classifier's
   feedback, with no committed log.
+- **Swarm eval family.** A swarm (inspect_swarm: peer agents in one
+  sample, each in its own agent span under the swarm's span, no
+  orchestrator) is read through its team view only when `transect()` is
+  given `swarm_axis` (`transect.swarm.SwarmAxis`); nothing else changes a
+  transcript. `transect.swarm.team_view` adds one team turn right after
+  each event that changes what the whole team has or knows, from the
+  events the swarm records (Inspect's `SwarmEvent` and
+  `CommunicationEvent`: the start, each delivered record, each wait's
+  outcome, each member's end) plus the first sample limit and the calls
+  of the tools `SwarmAxis.tools` names. A team turn is a `ModelEvent`
+  in the swarm's span with role `swarm`, model `none/none`, no input,
+  tools or usage, its text stating the event and its metadata naming it
+  (`team_turn`), so it is the axis by the usual rules (`main_span`,
+  `axis_role`) and each member is a sub-agent lane; token surfaces show
+  no data for it, never zero. `_import_team_views` writes the selected
+  transcripts into a snapshot database under `scans_dir`, as the
+  OpenClaw import does, and only when one of them is a swarm; the view's
+  metadata key (`transect_team_view`) stamps `transcript_info.eval_family`
+  as `swarm`. Two swarms in one transcript raise rather than combining
+  independent teams. A lane's brief (a message only its first call saw,
+  such as a member's preamble) is never a human intervention.
 - **Execution and coverage.** `results.scan_status` is reconstructed from the
   stored scan on every load. It records execution only: completed vs total
   transcripts, recorded errors, and the model usage each scanner billed
