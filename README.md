@@ -290,7 +290,7 @@ knows, recorded by the swarm itself: its start, every delivered record (a
 shared-memory write, a message, a topic post), every wait's outcome, every
 member's end and the first sample limit. Those team turns are the axis,
 so the phases and cards describe the team, and each member is a sub-agent
-lane. `SwarmAxis(tools=("grade",))` also puts every call of the named
+lane. `SwarmAxis(tools=("submit",))` also puts every call of the named
 tools on the axis, for a task tool whose result the whole team's score
 rests on. A team turn is no model call: its role is `swarm` and it records
 no tokens, so token surfaces show no data for it. The view is written into

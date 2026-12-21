@@ -64,9 +64,10 @@ class SwarmAxis(BaseModel, frozen=True):
     records itself (see the module docstring)."""
 
     tools: tuple[str, ...] = ()
-    """Tools whose calls are team turns too, by function name: a grader
-    whose verdict the team's score rests on, for example. A call's turn
-    states its arguments, its result and any error."""
+    """Tools whose calls are team turns too, by function name: a task
+    tool whose result matters to the whole team, such as a submission
+    or a scorer. A call's turn states its arguments, its result and any
+    error."""
 
 
 def is_swarm(transcript: Any) -> bool:

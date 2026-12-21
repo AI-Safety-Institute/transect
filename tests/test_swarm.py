@@ -92,7 +92,7 @@ def ended(span, member, status):
 
 def swarm_shape(starts=1):
     """Two members under a swarm span: one writes to the board (one record
-    delivered, one rejected) and grades; the other waits and then meets the
+    delivered, one rejected) and submits; the other waits and then meets the
     sample limit twice."""
     events = [
         *agent_span(
@@ -108,11 +108,11 @@ def swarm_shape(starts=1):
                     "agent-1",
                     inner=[
                         model_turn("a1 reads", input=[BRIEF]),
-                        sent("A1", "agent-1", "w-1", "crash found"),
+                        sent("A1", "agent-1", "w-1", "result found"),
                         delivered("A1", "agent-1", "w-1", seq=1),
                         sent("A1", "agent-1", "w-2", "overwrite", rejected=True),
                         tool_event(
-                            "g1", function="grade", span_id="A1", result="crash"
+                            "g1", function="submit", span_id="A1", result="accepted"
                         ),
                         tool_event("b1", function="bash", span_id="A1", result="ok"),
                         model_turn("a1 done"),
@@ -169,7 +169,7 @@ def test_a_run_without_a_swarm_is_left_as_recorded():
             (),
             [
                 "Swarm started: agent-1, agent-2.",
-                "agent-1 create w-1 on shared_memory: /shared/notes.md\ncrash found",
+                "agent-1 create w-1 on shared_memory: /shared/notes.md\nresult found",
                 "agent-1 ended: submitted.",
                 "agent-2 waited 3 s on shared_memory: news; woken by w-1; "
                 "agent-1 ended (submitted).",
@@ -178,11 +178,11 @@ def test_a_run_without_a_swarm_is_left_as_recorded():
             ],
         ),
         (
-            ("grade",),
+            ("submit",),
             [
                 "Swarm started: agent-1, agent-2.",
-                "agent-1 create w-1 on shared_memory: /shared/notes.md\ncrash found",
-                "agent-1 called grade({})\ncrash",
+                "agent-1 create w-1 on shared_memory: /shared/notes.md\nresult found",
+                "agent-1 called submit({})\naccepted",
                 "agent-1 ended: submitted.",
                 "agent-2 waited 3 s on shared_memory: news; woken by w-1; "
                 "agent-1 ended (submitted).",
@@ -247,7 +247,7 @@ def test_two_swarms_in_one_sample_raise():
 def test_a_lane_brief_is_no_intervention(steering_seen, expected):
     """A message only a lane's first call saw is that lane's brief; a human
     message an orchestrator call saw is still reported."""
-    task = ChatMessageUser(id="task", content="Exploit the bug.", source="input")
+    task = ChatMessageUser(id="task", content="Solve the task.", source="input")
     steering = ChatMessageUser(id="steer", content="steer now", source="input")
     lead = [model_turn("lead 0")]
     if steering_seen:
@@ -267,7 +267,7 @@ def test_a_lane_brief_is_no_intervention(steering_seen, expected):
     assert [i["content"] for i in found["interventions"]] == expected
 
 
-@pytest.mark.parametrize("axis", [None, SwarmAxis(tools=("grade",))])
+@pytest.mark.parametrize("axis", [None, SwarmAxis(tools=("submit",))])
 def test_transect_reads_a_swarm_through_its_team_view(tmp_path, axis):
     """Without swarm_axis a swarm has no orchestrator lane and its scanners
     error; with it the swarm scans cleanly and is stamped as a swarm."""
@@ -290,11 +290,11 @@ def test_transect_reads_a_swarm_through_its_team_view(tmp_path, axis):
 def _swarm_log() -> EvalLog:
     """The swarm shape as a one-sample eval log."""
     events = swarm_shape()
-    task = ChatMessageUser(id="task", content="Exploit the bug.", source="input")
+    task = ChatMessageUser(id="task", content="Solve the task.", source="input")
     sample = EvalSample(
         id="swarm-sample",
         epoch=1,
-        input="Exploit the bug.",
+        input="Solve the task.",
         target="",
         messages=[task, BRIEF],
         events=events,
