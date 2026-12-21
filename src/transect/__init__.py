@@ -12,6 +12,7 @@ from transect.scanners.cohort import cohort_llm_scanner
 from transect.scanners.digests import DigestSettings
 from transect.scanners.loaders import digest_turns
 from transect.spec import Spec, load_spec
+from transect.swarm import SwarmAxis
 
 __version__ = _version("transect")
 
@@ -19,6 +20,7 @@ __all__ = [
     "DigestSettings",
     "Layer",
     "Spec",
+    "SwarmAxis",
     "TransectResults",
     "cohort_llm_scanner",
     "digest_turns",

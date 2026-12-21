@@ -278,6 +278,24 @@ tree, and each phase card hosts the target exchanges its auditor turns
 drove. `petri_full_text=True` renders the exchange text whole;
 `examples/transect_petri.py` runs the shipped scripted audit.
 
+### Swarm runs
+
+A swarm (an [inspect_swarm](https://github.com/meridianlabs-ai/inspect_swarm)
+run: peer agents working on one sample, each in its own agent span, with
+no orchestrator) has no single orchestrator lane, so its structural
+scanners error. Pass `swarm_axis=transect.SwarmAxis()` to read it through its team
+view instead (`transcript_info.eval_family` is `swarm`): the swarm's span
+gets one team turn per event that changes what the whole team has or
+knows, recorded by the swarm itself: its start, every delivered record (a
+shared-memory write, a message, a topic post), every wait's outcome, every
+member's end and the first sample limit. Those team turns are the axis,
+so the phases and cards describe the team, and each member is a sub-agent
+lane. `SwarmAxis(tools=("submit",))` also puts every call of the named
+tools on the axis, for a task tool whose result the whole team's score
+rests on. A team turn is no model call: its role is `swarm` and it records
+no tokens, so token surfaces show no data for it. The view is written into
+a transcript snapshot under `scans_dir`; the source log is unchanged.
+
 ### Building your own UI
 
 The shipped report is the reference rendering: build your own
@@ -359,7 +377,7 @@ erDiagram
         int message_limit "None = not set / not found"
         string system_prompt "verbatim; the long prompts sit last"
         string compaction_prompt "configured Inspect template, if recorded"
-        string eval_family "petri on a Petri audit; None otherwise"
+        string eval_family "petri on a Petri audit; swarm on a team view; None otherwise"
     }
     token_timeline["token_timeline (one row per model turn, any lane)"] {
         int turn PK "orchestrator turn; NA on a lane's own turns"

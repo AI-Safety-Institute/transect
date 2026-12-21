@@ -22,6 +22,8 @@ import pandas as pd
 from inspect_ai.model import GenerateConfig, Model
 from inspect_scout import (
     HEAVY_COLUMNS,
+    TranscriptContent,
+    Transcripts,
     columns,
     scan as scout_scan,
     scan_results_df,
@@ -68,6 +70,7 @@ from transect.scanners.phases import decision_phases
 from transect.scanners.subagents import subagent_classification
 from transect.selection import read_index, select_transcripts
 from transect.spec import Spec, load_spec
+from transect.swarm import SwarmAxis, is_team_view, team_view
 from transect.tags import turn_tags_frame
 
 # The scanners every run executes; a store without their results is not
@@ -112,6 +115,7 @@ def transect(
     section_order: list[str] | None = None,
     sensitivity: str | None = None,
     petri_full_text: bool = False,
+    swarm_axis: SwarmAxis | None = None,
 ) -> TransectResults:
     """The default path: scan the logs, build the frames, render the
     report, bring up the Scout viewer.
@@ -221,6 +225,17 @@ def transect(
             tool arguments and results) instead of capped like an
             excerpt; the Scout viewer link carries the full text either
             way.
+        swarm_axis: Read a swarm (peer agents in one sample with no
+            orchestrator, `transect.swarm`) through its team view: the
+            swarm's span takes one team turn per event that changes what
+            the whole team has or knows, those turns are the axis, and
+            each member is a sub-agent lane. ``SwarmAxis(tools=...)``
+            also puts the calls of the named tools on the axis. The view
+            is built into a transcript snapshot database under
+            ``scans_dir``; the source log is unchanged. ``None`` (the
+            default) reads every transcript as recorded, where a swarm
+            has no single orchestrator lane and its structural scanners
+            error.
 
     Returns:
         ``TransectResults`` - the frames (plain pandas), plus
@@ -282,6 +297,7 @@ def transect(
         results_buffer=results_buffer,
         fail_on_error=fail_on_error,
         extra_layers=extra_layers,
+        swarm_axis=swarm_axis,
     )
     return render(
         results,
@@ -589,12 +605,15 @@ def _run(
     results_buffer: int | None = None,
     fail_on_error: bool = False,
     extra_layers: list[Layer] | None = None,
+    swarm_axis: SwarmAxis | None = None,
 ) -> TransectResults:
     """Scan the logs with the Transect scanner set and return the frames.
 
     ``logs`` may be Inspect ``.eval`` logs (scanned directly) or OpenClaw
     telemetry ``.jsonl`` files, which are first imported into a transcript
     retained snapshot database under ``scans_dir`` and scanned from there.
+    With ``swarm_axis`` set, a selected swarm transcript is scanned through
+    its team view (`transect.swarm.team_view`), written the same way.
     """
     # validate before resolving: a malformed layer must be refused before
     # its factory runs (and constructs judge models)
@@ -640,6 +659,10 @@ def _run(
         transcripts = transcripts.where(
             columns.transcript_id.in_(selection.transcript_ids)
         )
+    if swarm_axis is not None:
+        snapshot = os.path.join(scans_dir, "transcript_snapshots", uuid4().hex)
+        if asyncio.run(_import_team_views(transcripts, snapshot, swarm_axis)):
+            transcripts = transcripts_from(snapshot)
     # no scan-level reuse: every call performs a fresh scan (judge
     # calls are deduplicated by inspect-ai's generate cache)
     scanners += [
@@ -778,6 +801,28 @@ async def _import_openclaw(files: list[Path], db_dir: str) -> None:
         await db.insert(fresh)
     finally:
         await db.disconnect()
+
+
+async def _import_team_views(
+    transcripts: Transcripts, db_dir: str, axis: SwarmAxis
+) -> bool:
+    """Write every selected transcript into a new DB, each swarm through
+    its team view; write nothing and return False when none is a swarm,
+    so a run with no swarm scans its sources as recorded."""
+    content = TranscriptContent(messages="all", events="all", metadata=True)
+    views = []
+    async with transcripts.reader() as reader:
+        async for info in reader.index():
+            views.append(team_view(await reader.read(info, content), axis))
+    if not any(is_team_view(view.metadata) for view in views):
+        return False
+    db = transcripts_db(db_dir)
+    await db.connect()
+    try:
+        await db.insert(views)
+    finally:
+        await db.disconnect()
+    return True
 
 
 def _epoch_view(results: TransectResults, transcript_id: str) -> TransectResults:
