@@ -10,7 +10,6 @@ import json
 from bisect import bisect_right
 from typing import Any
 
-from inspect_ai.model import ChatMessageAssistant
 from inspect_ai.tool import ToolCall
 from pydantic import BaseModel, Field
 
@@ -24,7 +23,6 @@ from transect.scanners.helpers import (
     turn_message,
 )
 
-_OPENCLAW_FAILED_TURN_PREFIX = "[assistant turn failed"  # placeholder assistant turn
 # inspect_ai's handoff tools answer with this boilerplate, not with output
 _HANDOFF_RESULT_PREFIX = "Successfully transferred to"
 _TARGET_TEXT_CHARS = 1000  # each target reply of a Petri audit
@@ -126,7 +124,7 @@ def turn_digests(transcript: Any, digest: DigestSettings | None = None) -> list[
     for (turn, ev, calls), until in zip(turns, ends, strict=True):
         event: Any = ev
         message = turn_message(event)
-        if message is None or _is_failed_turn(message):
+        if message is None or _is_failed_turn(event):
             continue  # placeholder (no choices, provider failure): not a turn to judge
         eligible_turns.append(turn)
         text = (message.text or "").strip()
@@ -245,12 +243,20 @@ def resolve_digest(digest: DigestSettings | None) -> DigestSettings:
     return digest
 
 
-def _is_failed_turn(message: ChatMessageAssistant) -> bool:
-    """Detect an OpenClaw provider-failure placeholder turn: the scaffold
-    writes a fake assistant turn ("[assistant turn failed ...]") when a
-    provider call dies."""
-    text = (message.text or "").strip().lower()
-    return text.startswith(_OPENCLAW_FAILED_TURN_PREFIX)
+def _is_failed_turn(event: Any) -> bool:
+    """Detect a provider-failure model event from its scaffold-recorded
+    error fields (``event.error`` or ``event.output.error``), never from
+    assistant message text that the evaluated agent controls."""
+    for err in (
+        getattr(event, "error", None),
+        getattr(getattr(event, "output", None), "error", None),
+    ):
+        if isinstance(err, str):
+            if err.strip():
+                return True
+        elif err:
+            return True
+    return False
 
 
 def _spawn_goal(call: ToolCall) -> str:
