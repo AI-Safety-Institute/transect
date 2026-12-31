@@ -130,13 +130,24 @@ def subagents_df(
     judge = _judge_rows(results)
     spine = _structural_spine(timeline_results, lane_activity, token_timeline)
     # the judge rows' own copies of the identity and lane columns give
-    # way to the spine's, which exist for every span the scan saw
-    drop = [c for c in (*IDENTITY_COLS, "agent_lane") if c != "transcript_id"]
+    # way to the spine's, falling back to the judge's when a span has
+    # no spine row (e.g. timeline_results=None or judge-only spans)
+    coalesce = [c for c in (*IDENTITY_COLS, "agent_lane") if c != "transcript_id"]
+    spine["epoch"] = spine["epoch"].astype("Int64")
+    judge["epoch"] = judge["epoch"].astype("Int64")
     merged = spine.merge(
-        judge.drop(columns=drop),
+        judge,
         on=["transcript_id", "agent_span_id"],
         how="outer",
+        suffixes=("", "_judge"),
     )
+    for col in coalesce:
+        fallback = merged.pop(f"{col}_judge")
+        if merged[col].isna().all():
+            merged[col] = fallback
+        elif not fallback.isna().all():
+            merged[col] = merged[col].where(merged[col].notna(), fallback)
+    merged["epoch"] = merged["epoch"].astype("Int64")
     for col in _SPINE_FLAGS:
         merged[col] = merged[col].fillna(False).astype(bool)
     for col in _SPINE_TEXT:
