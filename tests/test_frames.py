@@ -911,3 +911,80 @@ def test_a_setup_value_without_an_eval_family_names_the_rescan():
     """A store written before eval families existed is not patched over."""
     with pytest.raises(KeyError, match=r"eval_family.*new scan"):
         transcript_info_df(pd.DataFrame([{"value": {"compaction_prompt": None}}]))
+
+
+def test_subagents_frame_preserves_identity_and_lane_for_judge_only_spans():
+    """When timeline_results is absent or omits a judged span, subagents_df
+    keeps the judge row's identity columns and agent_lane instead of wiping
+    them to NaN, lets the spine win on overlapping spans, and keeps epoch
+    integer-typed across spine-only, judge-only, partial, and disjoint merges."""
+    block = judge_setup(["mockllm/model"], 1, verifier_armed=False, verifier_model=None)
+    value = {
+        "confidence": 0.9,
+        "label_source": "single_judge",
+        "judge": block,
+        "verifier": {"ran": False, "model": None},
+        "label_vocab": [{"label": "literature_survey", "description": "Reads"}],
+    }
+    result = SimpleNamespace(
+        value=value, label="literature_survey", answer=None, explanation="e"
+    )
+    row_a = raw_row(result, metadata={"agent_span_id": "A", "agent_lane": "judge_a"})
+    row_b = raw_row(result, metadata={"agent_span_id": "B", "agent_lane": "lit_b"})
+
+    no_spine_df = subagents_df(pd.DataFrame([row_b]))
+    assert pd.api.types.is_integer_dtype(no_spine_df["epoch"].dtype)
+    no_spine = no_spine_df.iloc[0]
+    assert no_spine.sample_id == "s1"
+    assert no_spine.task_set == "ts"
+    assert no_spine.epoch == 1
+    assert no_spine.agent == "react"
+    assert no_spine.agent_lane == "lit_b"
+
+    timeline = pd.DataFrame(
+        [
+            value_row(
+                {
+                    "timeline": [{"turn": 0, "timestamp": None, "completed": None}],
+                    "spans": [
+                        {
+                            "agent_span_id": "A",
+                            "agent_lane": "spine_a",
+                            "lane_kind": "subagent",
+                            "spawn_turn": 0,
+                            "first_at": None,
+                            "last_at": None,
+                            "end_at": None,
+                            "end_recorded": False,
+                            "event_order_end_turn": 0,
+                        }
+                    ],
+                    "lane_activity": [],
+                }
+            )
+        ]
+    )
+    spine_only = subagents_df(pd.DataFrame(), timeline_results=timeline)
+    assert pd.api.types.is_integer_dtype(spine_only["epoch"].dtype)
+
+    partial_df = subagents_df(pd.DataFrame([row_a, row_b]), timeline_results=timeline)
+    assert pd.api.types.is_integer_dtype(partial_df["epoch"].dtype)
+    partial = partial_df.set_index("agent_span_id")
+    assert partial.loc["A", "agent_lane"] == "spine_a"
+    assert partial.loc["B", "sample_id"] == "s1"
+    assert partial.loc["B", "task_set"] == "ts"
+    assert partial.loc["B", "epoch"] == 1
+    assert partial.loc["B", "agent"] == "react"
+    assert partial.loc["B", "agent_lane"] == "lit_b"
+
+    row_c = {
+        **raw_row(result, metadata={"agent_span_id": "C", "agent_lane": "lit_c"}),
+        "transcript_id": "tr2",
+        "transcript_task_repeat": 2,
+    }
+    disjoint_df = subagents_df(pd.DataFrame([row_c]), timeline_results=timeline)
+    assert pd.api.types.is_integer_dtype(disjoint_df["epoch"].dtype)
+    disjoint = disjoint_df.set_index("agent_span_id")
+    assert disjoint.loc["A", "epoch"] == 1
+    assert disjoint.loc["C", "epoch"] == 2
+    assert disjoint.loc["C", "agent_lane"] == "lit_c"
